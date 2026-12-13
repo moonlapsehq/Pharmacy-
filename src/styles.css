@@ -545,7 +545,9 @@ dialog.modal::backdrop { background: rgb(23 32 51 / 0.55); }
 /* Phone call bar */
 .callbar { position: fixed; left: 12px; right: 12px; bottom: 12px; z-index: 80; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 8px; border-radius: 18px; background: #fff; box-shadow: 0 16px 40px -12px rgb(23 32 51 / 0.35), 0 0 0 1px var(--line); transform: translateY(150%); transition: transform 0.22s ease; }
 .callbar.is-visible { transform: translateY(0); }
-.callbar a { width: 100%; min-height: 46px; font-size: 14px; }
+.callbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.callbar a { width: 100%; min-height: 46px; padding-inline: 10px; font-size: 14px; white-space: nowrap; }
+@media (max-width: 399px) { .callbar-more { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); } }
 @media (min-width: 900px) { .callbar { display: none; } }
 
 .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 16px; background: var(--paper); }
@@ -577,4 +579,42 @@ dialog.modal::backdrop { background: rgb(23 32 51 / 0.55); }
   .brand-en { font-size: 13.5px; }
   .brand-ne { font-size: 11px; }
   .top-actions { gap: 4px; }
+}
+
+/* Phones: cart rows as stacked items, shorter footer, compact shop filters */
+.contact-card p a, .cart-table td:first-child > a { display: inline-block; padding-block: 12px; margin-block: -12px; }
+@media (max-width: 639px) {
+  .cart-table { min-width: 0; }
+  .cart-table thead { display: none; }
+  .cart-table tr { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 12px; padding: 16px; border-bottom: 1px solid var(--line); }
+  .cart-table tr:last-child { border-bottom: 0; }
+  .cart-table td { padding: 0; border: 0; }
+  .cart-table td:nth-child(1) { grid-area: 1 / 1; }
+  .cart-table td:nth-child(5) { grid-area: 1 / 2; align-self: start; }
+  .cart-table td:nth-child(2) { grid-area: 2 / 1; color: var(--muted); font-size: 13.5px; }
+  .cart-table td:nth-child(2)::after { content: ' each'; }
+  .cart-table td:nth-child(3) { grid-area: 3 / 1; margin-top: 8px; }
+  .cart-table td:nth-child(4) { grid-area: 3 / 2; margin-top: 8px; text-align: right; font-size: 16px; }
+  .cart-table td:nth-child(5) .btn { min-height: 44px; padding-inline: 12px; }
+
+  .foot { padding-top: 48px; }
+  .foot-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 16px; }
+  .foot-grid > :first-child { grid-column: 1 / -1; }
+  .foot-links a { padding-block: 4px; font-size: 14px; line-height: 1.3; }
+
+  .filter-bar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 10px; }
+  .filter-bar #filter-q { grid-column: 1 / -1; min-width: 0 !important; }
+  .filter-bar select { min-width: 0; padding-inline: 10px; font-size: 14px; }
+  .filter-bar #shop-count { align-self: center; justify-self: end; }
+}
+.field textarea { field-sizing: content; min-height: 96px; }
+.facts dd a { white-space: nowrap; }
+@media (max-width: 419px) {
+  .facts-row { grid-template-columns: minmax(0, 1fr); }
+  .facts-row > div { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 14px 0; }
+  .facts-row > div:nth-last-child(2) { border-bottom: 1px solid var(--line); }
+  .facts dt { flex: 1 1 auto; min-width: 7em; }
+  .facts dd { flex: 0 1 auto; }
+  .facts dd { margin: 0; text-align: right; }
+  .prod-member { padding: 3px 7px; font-size: 12px; white-space: nowrap; }
 }

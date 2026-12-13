@@ -576,7 +576,7 @@ function renderCartPage() {
     <div class="checkout-grid">
       <div>
         <div class="table-wrap">
-          <table class="data-table">
+          <table class="data-table cart-table">
             <thead>
               <tr><th>Product</th><th>Price</th><th>Qty</th><th>Line Total</th><th>Action</th></tr>
             </thead>
@@ -695,7 +695,7 @@ function renderCheckoutPage() {
 
           <div class="field" id="co-address-wrap">
             <label for="co-address">Delivery Address *</label>
-            <input id="co-address" name="address" autocomplete="street-address" placeholder="Ward, Tole, Landmark (e.g. Birauta Chowk, Pokhara-17)" value="${esc(auth.user?.address || '')}">
+            <input id="co-address" name="address" autocomplete="street-address" placeholder="Ward, tole, landmark" value="${esc(auth.user?.address || '')}">
           </div>
 
           <div class="field">
@@ -728,7 +728,7 @@ function renderCheckoutPage() {
           <div class="wa-card">
             <div class="wa-card-head">
               <strong style="font-size:13px;">WhatsApp Order (+${SITE.whatsapp})</strong>
-              <button type="button" class="btn btn-white btn-sm" id="co-new-ref-btn" style="min-height:34px;padding:0 10px;font-size:12px;">New Ref</button>
+              <button type="button" class="btn btn-white btn-sm" id="co-new-ref-btn" style="min-height:44px;padding:0 12px;font-size:13px;">New Ref</button>
             </div>
             <div class="wa-card-body">
               <pre id="co-wa-preview" class="wa-bubble" style="margin:0;"></pre>

@@ -220,8 +220,8 @@ function layout({ title, description, path, bodyClass = '', content }) {
   </footer>
 
   <div id="mobile-callbar" class="callbar" aria-label="Quick contact actions">
-    <a class="btn btn-line" href="tel:+977${SITE.phones[0]}">${ic('i-phone')}<span>Call ${SITE.phones[0]}</span></a>
-    <a class="btn btn-wa" href="/checkout/">${ic('i-wa')}<span>WhatsApp Order</span></a>
+    <a class="btn btn-line" href="tel:+977${SITE.phones[0]}">${ic('i-phone')}<span>Call<span class="callbar-more"> ${SITE.phones[0]}</span></span></a>
+    <a class="btn btn-wa" href="/checkout/">${ic('i-wa')}<span>WhatsApp<span class="callbar-more"> Order</span></span></a>
   </div>
 
   <dialog id="cart-drawer" class="drawer" aria-labelledby="cart-drawer-title">
@@ -594,7 +594,7 @@ const categoriesHtml = layout({
       </div>
     </section>
     <section class="sec">
-      <div class="wrap" style="display:grid;gap:16px;">
+      <div class="wrap" style="display:grid;grid-template-columns:minmax(0,1fr);gap:16px;">
         ${CATEGORIES.map(
           (c) => `<div class="policy-card" style="display:grid;gap:14px;">
             <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
@@ -690,7 +690,7 @@ const loginHtml = layout({
               <div style="margin-top:10px;"><button type="button" class="btn btn-primary btn-sm" id="reset-pw-btn">Send Reset Link / OTP</button></div>
               <p id="reset-msg" style="margin:8px 0 0;font-weight:600;color:var(--wa);" hidden></p>
             </div>
-            <p style="margin:6px 0 0;font-size:14px;color:var(--muted);">Prefer to shop without an account? <a href="/shop/" style="color:var(--blue);font-weight:700;">Continue as Guest →</a></p>
+            <p style="margin:6px 0 0;font-size:14px;color:var(--muted);">Prefer to shop without an account? <a href="/shop/" style="display:inline-flex;align-items:center;min-height:44px;color:var(--blue);font-weight:700;">Continue as Guest →</a></p>
           </form>
         </div>
 
@@ -913,7 +913,7 @@ const contactHtml = layout({
     </section>
     <section class="sec">
       <div class="wrap split-2" style="align-items:start;">
-        <div class="policy-card" style="display:grid;gap:12px;">
+        <div class="policy-card contact-card" style="display:grid;gap:12px;">
           <h2 style="margin:0;color:var(--blue);font-size:20px;">Direct Contact &amp; Store Location</h2>
           <p style="margin:0;"><strong>Address:</strong> ${esc(SITE.address)}<br><span class="ne" lang="ne" style="color:var(--muted);">${esc(SITE.addressNe)}</span></p>
           <p style="margin:0;"><strong>Phone Numbers:</strong> <a href="tel:+977${SITE.phones[0]}">${SITE.phones[0]}</a>, <a href="tel:+977${SITE.phones[1]}">${SITE.phones[1]}</a></p>
