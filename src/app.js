@@ -199,6 +199,8 @@ function initSlider() {
   let current = 0;
   let timer = null;
   let paused = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Slides are narrower than the track on phones (the next one peeks in), so step by slide offset.
+  const step = () => (slides[1] ? slides[1].offsetLeft - slides[0].offsetLeft : track.clientWidth);
 
   const mark = (i) => {
     current = i;
@@ -207,7 +209,7 @@ function initSlider() {
   };
   const go = (i) => {
     const n = (i + slides.length) % slides.length;
-    track.scrollTo({ left: n * track.clientWidth, behavior: 'smooth' });
+    track.scrollTo({ left: n * step(), behavior: 'smooth' });
     mark(n);
   };
   const stop = () => { clearInterval(timer); timer = null; };
@@ -223,7 +225,7 @@ function initSlider() {
   track.addEventListener('scroll', () => {
     cancelAnimationFrame(raf);
     raf = requestAnimationFrame(() => {
-      const i = Math.round(track.scrollLeft / track.clientWidth);
+      const i = Math.round(track.scrollLeft / step());
       if (i !== current) mark(i);
     });
   });
@@ -1338,6 +1340,7 @@ function initGlobalEvents() {
     }
 
     if (e.target.closest('[data-open-cart]')) {
+      navDrawer?.close();
       cartDrawer?.showModal();
       return;
     }
@@ -1379,6 +1382,8 @@ document.addEventListener('DOMContentLoaded', () => {
   initHeroRxQuick();
   initHomeTabs();
   initSlider();
+  // Footer link groups stay open on wider screens; on phones they start closed.
+  if (matchMedia('(max-width: 639px)').matches) document.querySelectorAll('.foot-col').forEach((d) => (d.open = false));
   bindSearchPair('header-search-form', 'header-search-input', 'header-search-results');
   bindSearchPair('hero-search-form', 'hero-search-input', 'hero-search-results');
   syncGlobalUI();

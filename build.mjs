@@ -166,23 +166,24 @@ function layout({ title, description, path, bodyClass = '', content }) {
             </span>
           </div>
           <p class="foot-tag"><span lang="ne">${esc(SITE.taglineNe)}</span>${esc(SITE.taglineEn)}</p>
-          <p class="foot-addr">
-            ${esc(SITE.address)}<br>
-            <a href="tel:+977${SITE.phones[0]}">${SITE.phones[0]}</a>, <a href="tel:+977${SITE.phones[1]}">${SITE.phones[1]}</a><br>
-            <a href="mailto:${SITE.email}">${SITE.email}</a>
-          </p>
-          <p class="foot-reg">PAN ${SITE.pan}<br>DDA ${SITE.dda}<br>Reg <span lang="ne">${SITE.industryReg}</span></p>
+          <ul class="foot-addr">
+            <li><a href="${SITE.mapsUrl}" target="_blank" rel="noopener">${ic('i-pin')}<span>${esc(SITE.address)}</span></a></li>
+            <li><span class="foot-ic">${ic('i-phone')}</span><span><a href="tel:+977${SITE.phones[0]}">${SITE.phones[0]}</a>, <a href="tel:+977${SITE.phones[1]}">${SITE.phones[1]}</a></span></li>
+            <li class="m-only"><a href="${whatsAppUrl(`Namaste ${SITE.titleCaseName},`)}" target="_blank" rel="noopener">${ic('i-wa')}<span>WhatsApp ${SITE.whatsappDisplay}</span></a></li>
+            <li><a href="mailto:${SITE.email}"><span class="foot-ic foot-ic--mail" aria-hidden="true">@</span><span>${esc(SITE.email)}</span></a></li>
+          </ul>
+          <p class="foot-reg"><span>PAN ${SITE.pan}</span> <span>DDA ${SITE.dda}</span> <span>Reg <span lang="ne">${SITE.industryReg}</span></span></p>
         </div>
 
-        <div>
-          <h3>Categories</h3>
+        <details class="foot-col" open>
+          <summary><h3>Categories</h3></summary>
           <ul class="foot-links">
             ${CATEGORIES.map((c) => `<li><a href="/shop/?cat=${encodeURIComponent(c.slug)}">${esc(c.name)}</a></li>`).join('')}
           </ul>
-        </div>
+        </details>
 
-        <div>
-          <h3>Customer &amp; Account</h3>
+        <details class="foot-col" open>
+          <summary><h3>Customer &amp; Account</h3></summary>
           <ul class="foot-links">
             <li><a href="/shop/">Shop All Products</a></li>
             <li><a href="/prescription/">Prescription Upload</a></li>
@@ -192,10 +193,10 @@ function layout({ title, description, path, bodyClass = '', content }) {
             <li><a href="/register/">Customer Registration</a></li>
             <li><a href="/account/">My Account</a></li>
           </ul>
-        </div>
+        </details>
 
-        <div>
-          <h3>Pharmacy &amp; Policies</h3>
+        <details class="foot-col" open>
+          <summary><h3>Pharmacy &amp; Policies</h3></summary>
           <ul class="foot-links">
             <li><a href="/about/">About Us</a></li>
             <li><a href="/contact/">Contact Us</a></li>
@@ -205,7 +206,7 @@ function layout({ title, description, path, bodyClass = '', content }) {
             <li><a href="/shipping-policy/">Shipping &amp; Delivery</a></li>
             <li><a href="/return-policy/">Return &amp; Refund Policy</a></li>
           </ul>
-        </div>
+        </details>
       </div>
 
       <div class="foot-bottom">
@@ -233,30 +234,54 @@ function layout({ title, description, path, bodyClass = '', content }) {
     <div id="cart-drawer-foot" class="drawer-foot"></div>
   </dialog>
 
-  <dialog id="mobile-nav-drawer" class="drawer" aria-labelledby="mobile-nav-title">
+  <dialog id="mobile-nav-drawer" class="drawer nav-drawer" aria-labelledby="mobile-nav-title">
     <div class="drawer-head">
-      <h2 id="mobile-nav-title">${esc(SITE.titleCaseName)}</h2>
+      <a class="brand" href="/">
+        <span class="brand-logo" aria-hidden="true">${LOGO_SVG.replace('width="200" height="200"', 'width="38" height="38"')}</span>
+        <span class="brand-text">
+          <span class="brand-en" id="mobile-nav-title">${esc(SITE.titleCaseName)}</span>
+          <span class="brand-ne" lang="ne">${esc(SITE.nepaliName)}</span>
+        </span>
+      </a>
       <button type="button" class="icon-btn icon-btn--sq" data-close-drawer aria-label="Close navigation menu">${ic('i-close')}</button>
     </div>
     <div class="drawer-body">
-      <ul class="foot-links" style="gap:4px;">
-        <li><a href="/" style="color:var(--ink);font-weight:700;">Home</a></li>
-        <li><a href="/shop/" style="color:var(--ink);font-weight:700;">Shop All Products</a></li>
-        <li><a href="/categories/" style="color:var(--ink);font-weight:700;">All 8 Categories</a></li>
-        <li><a href="/prescription/" style="color:var(--blue);font-weight:700;">Upload Prescription</a></li>
-        <li><a href="/cart/" style="color:var(--ink);font-weight:700;">Shopping Cart</a></li>
-        <li><a href="/checkout/" style="color:var(--wa);font-weight:700;">WhatsApp Checkout</a></li>
-        <li><a href="/login/" style="color:var(--ink);font-weight:700;">Customer Login</a></li>
-        <li><a href="/register/" style="color:var(--ink);font-weight:700;">Customer Registration</a></li>
-        <li><a href="/account/" style="color:var(--ink);font-weight:700;">My Account</a></li>
-        <li><a href="/about/" style="color:var(--ink);font-weight:700;">About Us</a></li>
-        <li><a href="/contact/" style="color:var(--ink);font-weight:700;">Contact Us</a></li>
-        <li><a href="/faq/" style="color:var(--ink);font-weight:700;">FAQ</a></li>
-      </ul>
-      <div class="alert alert-info">
-        <strong>Pokhara-17, Birauta</strong><br>
-        WhatsApp: <a href="${whatsAppUrl(`Namaste ${SITE.titleCaseName},`)}" target="_blank" rel="noopener">+${SITE.whatsapp}</a>
+      <form class="search-form nav-search" action="/shop/" method="get" role="search">
+        <label for="nav-search-input" class="sr-only">Search products</label>
+        ${ic('i-search')}
+        <input id="nav-search-input" class="search-input" name="q" type="search" placeholder="Search products" autocomplete="off">
+      </form>
+
+      <div class="nav-tiles">
+        <a href="/prescription/">${ic('i-upload')}<span>Upload prescription</span></a>
+        <button type="button" data-open-cart>${ic('i-bag')}<span>Cart</span><span class="cart-badge num" data-cart-count hidden>0</span></button>
+        <a class="nav-tile-wa" href="/checkout/">${ic('i-wa')}<span>Order on WhatsApp</span></a>
+        <a href="/login/" data-auth-link>${ic('i-user')}<span>Sign In</span></a>
       </div>
+
+      <section aria-labelledby="nav-cats-title">
+        <div class="nav-h"><h3 id="nav-cats-title">Shop by category</h3><a href="/shop/">See all</a></div>
+        <ul class="nav-cats">
+          ${CATEGORIES.map((c) => `<li><a href="/shop/?cat=${encodeURIComponent(c.slug)}"><img src="/images/${esc(c.image)}.webp" alt="" width="600" height="600" loading="lazy"><span>${esc(c.name)}</span></a></li>`).join('')}
+        </ul>
+      </section>
+
+      <section aria-labelledby="nav-help-title">
+        <div class="nav-h"><h3 id="nav-help-title">Help</h3></div>
+        <ul class="nav-help">
+          <li><a href="/about/">About us</a></li>
+          <li><a href="/contact/">Contact</a></li>
+          <li><a href="/faq/">FAQ</a></li>
+          <li><a href="/shipping-policy/">Delivery</a></li>
+        </ul>
+      </section>
+    </div>
+    <div class="drawer-foot nav-foot">
+      <div class="nav-calls">
+        <a class="btn btn-line" href="tel:+977${SITE.phones[0]}">${ic('i-phone')}<span>Call</span></a>
+        <a class="btn btn-wa" href="${whatsAppUrl(`Namaste ${SITE.titleCaseName},`)}" target="_blank" rel="noopener">${ic('i-wa')}<span>WhatsApp</span></a>
+      </div>
+      <p>${ic('i-pin')}<span>Urban Health Centre Chowk, Birauta, Pokhara-17</span></p>
     </div>
   </dialog>
 </body>
