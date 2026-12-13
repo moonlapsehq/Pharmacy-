@@ -1,0 +1,182 @@
+// Pure order calculation, duplicate-safe reference generation, and WhatsApp payload formatting.
+import { DISCOUNT_CONFIG, SITE } from '../data.js';
+
+export const money = (n) => 'Rs. ' + Math.round(Number(n) || 0).toLocaleString('en-IN');
+
+export function isItemDiscountEligible(item, discountConfig = DISCOUNT_CONFIG) {
+  if (!discountConfig?.enabled) return false;
+  if (!item || item.discountEligible === false) return false;
+  if (discountConfig.excludeRx && item.rxRequired) return false;
+  if (Array.isArray(discountConfig.excludedCategories) && discountConfig.excludedCategories.includes(item.category)) {
+    return false;
+  }
+  return true;
+}
+
+export function calculateTotals(items, { isMember = false, discountConfig = DISCOUNT_CONFIG } = {}) {
+  const rate = isMember && discountConfig?.enabled ? Number(discountConfig.rate) || 0 : 0;
+  let subtotal = 0;
+  let eligibleSubtotal = 0;
+  let excludedSubtotal = 0;
+  let hasRxItems = false;
+  let hasExcludedItems = false;
+
+  const lines = (items || []).map((item) => {
+    const qty = Math.max(1, Math.floor(Number(item.qty) || 1));
+    const unitPrice = Math.max(0, Number(item.price) || 0);
+    const lineTotal = unitPrice * qty;
+    const eligible = isItemDiscountEligible(item, discountConfig);
+    // Single-pass percentage discount per eligible line; never applied twice.
+    const lineDiscount = isMember && eligible ? Math.round(lineTotal * rate) : 0;
+    const finalLineTotal = lineTotal - lineDiscount;
+
+    subtotal += lineTotal;
+    if (eligible) {
+      eligibleSubtotal += lineTotal;
+    } else {
+      excludedSubtotal += lineTotal;
+      hasExcludedItems = true;
+    }
+    if (item.rxRequired) hasRxItems = true;
+
+    return {
+      ...item,
+      qty,
+      unitPrice,
+      lineTotal,
+      eligible,
+      lineDiscount,
+      finalLineTotal,
+    };
+  });
+
+  const discountAmount = lines.reduce((sum, l) => sum + l.lineDiscount, 0);
+  const total = Math.max(0, subtotal - discountAmount);
+
+  return {
+    subtotal,
+    eligibleSubtotal,
+    excludedSubtotal,
+    discountRate: rate,
+    discountAmount,
+    total,
+    hasRxItems,
+    hasExcludedItems,
+    lines,
+  };
+}
+
+export function cartFingerprint(items, isMember, fulfillment = 'delivery') {
+  const parts = (items || [])
+    .map((i) => `${i.sku}:${Math.max(1, Math.floor(Number(i.qty) || 1))}`)
+    .sort()
+    .join('|');
+  return `${parts}#m=${isMember ? 1 : 0}#f=${fulfillment}`;
+}
+
+export function stableOrderRef(fingerprint, existingSession = null, now = new Date()) {
+  if (
+    existingSession &&
+    existingSession.fingerprint === fingerprint &&
+    typeof existingSession.orderRef === 'string' &&
+    existingSession.orderRef.startsWith('JP-')
+  ) {
+    return {
+      orderRef: existingSession.orderRef,
+      fingerprint,
+      reused: true,
+    };
+  }
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  let hash = 5381;
+  for (let i = 0; i < fingerprint.length; i += 1) {
+    hash = ((hash << 5) + hash + fingerprint.charCodeAt(i)) >>> 0;
+  }
+  const timeSalt = String(now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds()).padStart(5, '0').slice(-2);
+  const code = String((hash % 9000) + 1000).slice(0, 2) + timeSalt;
+  return {
+    orderRef: `JP-${y}${m}${d}-${code}`,
+    fingerprint,
+    reused: false,
+  };
+}
+
+export function buildWhatsAppMessage({
+  orderRef,
+  customer,
+  totals,
+  isMember = false,
+  rxSummary = null,
+}) {
+  const name = (customer?.name || '').trim() || 'Customer';
+  const mobile = (customer?.mobile || '').trim() || 'Not provided';
+  const fulfillment = customer?.fulfillment === 'pickup' ? 'Store Pickup (Birauta, Pokhara-17)' : 'Home Delivery';
+  const address =
+    customer?.fulfillment === 'pickup'
+      ? 'Store Pickup at Jaimini Pharmacy, Urban Health Centre Chowk, Birauta, Pokhara-17'
+      : (customer?.address || '').trim() || 'Address to be confirmed';
+  const notes = (customer?.notes || '').trim();
+
+  const itemLines = totals.lines.map((l, idx) => {
+    const tags = [];
+    if (l.rxRequired) tags.push('Rx Required');
+    else if (isMember && !l.eligible) tags.push('Discount Excluded');
+    const tagText = tags.length ? ` [${tags.join(', ')}]` : '';
+    return `${idx + 1}. ${l.name} (${l.pack}) x ${l.qty} @ ${money(l.unitPrice)} = ${money(l.lineTotal)}${tagText}`;
+  });
+
+  const lines = [
+    `Namaste ${SITE.titleCaseName} (${SITE.nepaliName}),`,
+    'I would like to place an order from your website:',
+    '',
+    `Order Reference: #${orderRef}`,
+    'Order Status: Pending Confirmation',
+    '',
+    'Customer Details:',
+    `- Name: ${name}`,
+    `- Mobile: ${mobile}`,
+    `- Fulfillment: ${fulfillment}`,
+    `- Delivery Address: ${address}`,
+    '',
+    'Order Items:',
+    ...itemLines,
+    '',
+    `Subtotal: ${money(totals.subtotal)}`,
+  ];
+
+  if (totals.discountAmount > 0) {
+    const pct = Math.round(totals.discountRate * 100);
+    lines.push(`Member Discount (${pct}% on eligible items): -${money(totals.discountAmount)}`);
+  } else if (isMember && totals.hasExcludedItems) {
+    lines.push('Member Discount: Rs. 0 (selected items are excluded under pharmacy compliance rules)');
+  }
+
+  lines.push(`Final Order Total: ${money(totals.total)}`);
+
+  // Never include any public prescription URL in WhatsApp messages.
+  if (rxSummary && rxSummary.fileCount > 0) {
+    lines.push('');
+    lines.push(
+      `Prescription Uploaded: Yes (${rxSummary.fileCount} file(s) attached privately under Order Ref #${orderRef} — please review in the Pharmacy Admin Dashboard).`
+    );
+  } else if (totals.hasRxItems) {
+    lines.push('');
+    lines.push('Prescription Note: Cart contains prescription-required item(s). I will provide a valid doctor prescription for verification.');
+  }
+
+  if (notes) {
+    lines.push('');
+    lines.push(`Additional Notes: ${notes}`);
+  }
+
+  lines.push('');
+  lines.push('Note: This order is Pending Confirmation until verified by Jaimini Pharmacy.');
+
+  return lines.join('\n');
+}
+
+export function whatsAppUrl(message) {
+  return `https://wa.me/${SITE.whatsapp}?text=${encodeURIComponent(message)}`;
+}

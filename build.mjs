@@ -1,0 +1,1056 @@
+// Static generator for Jaimini Pharmacy (17 required pages + SEO files).
+// Run: node build.mjs
+import { mkdirSync, writeFileSync, readFileSync, cpSync } from 'node:fs';
+import { SITE, DISCOUNT_CONFIG, CATEGORIES, PRODUCTS, SERVICES, FAQ, POLICIES } from './data.js';
+import { money, isItemDiscountEligible, whatsAppUrl } from './src/order.js';
+
+const OUT = 'dist';
+const LOGO_SVG = readFileSync('images/logo.svg', 'utf8');
+
+const esc = (s) =>
+  String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
+const ic = (id) => `<svg class="ic" aria-hidden="true"><use href="#${id}"/></svg>`;
+const catName = (slug) => CATEGORIES.find((c) => c.slug === slug)?.name || slug;
+
+const crumbsNav = (items) =>
+  `<nav class="crumbs" aria-label="Breadcrumb">${items
+    .map(([name, path], i) =>
+      i < items.length - 1
+        ? `<a href="${path}">${esc(name)}</a><span aria-hidden="true">/</span>`
+        : `<span aria-current="page">${esc(name)}</span>`
+    )
+    .join('')}</nav>`;
+
+const SVG_SPRITE = `<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+  <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-bag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8h12l1 12H5L6 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0-4 4m4-4 4 4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></symbol>
+  <symbol id="i-wa" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.15l-.3-.18-3 .78.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.25-.12-1.47-.72-1.7-.8-.22-.09-.39-.13-.55.12-.17.25-.64.8-.78.97-.15.16-.29.18-.54.06a6.7 6.7 0 0 1-3.34-2.92c-.25-.43.25-.4.72-1.33.08-.16.04-.3-.02-.42l-.75-1.82c-.2-.48-.4-.41-.55-.42h-.47a.9.9 0 0 0-.66.31 2.8 2.8 0 0 0-.86 2.07 4.8 4.8 0 0 0 1 2.56 11 11 0 0 0 4.2 3.7c1.56.68 2.17.73 2.95.62.48-.07 1.47-.6 1.68-1.18.2-.58.2-1.08.15-1.18-.07-.1-.23-.16-.48-.28Z"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 3h3.6l1.9 4.7-2.6 1.7a11.5 11.5 0 0 0 6.2 6.2l1.7-2.6 4.7 1.9v3.6a2 2 0 0 1-2.2 2A17.5 17.5 0 0 1 3.5 5.2 2 2 0 0 1 5.5 3Z"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-chevron-l" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-chevron-r" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11Z"/><circle cx="12" cy="10" r="2.5"/></symbol>
+</svg>`;
+
+function staticProductCard(p) {
+  const eligible = isItemDiscountEligible(p, DISCOUNT_CONFIG);
+  const memberPrice = eligible ? Math.round(p.price * (1 - DISCOUNT_CONFIG.rate)) : p.price;
+
+  let badge = '';
+  if (p.rxRequired) badge = '<span class="badge badge-rx prod-tag">Rx</span>';
+  else if (p.mrp && p.mrp > p.price) {
+    const pct = Math.round((1 - p.price / p.mrp) * 100);
+    badge = `<span class="badge badge-offer prod-tag">${pct}% OFF</span>`;
+  } else if (!eligible) {
+    badge = '<span class="badge badge-excluded prod-tag">Regulated</span>';
+  }
+
+  return `<article class="prod-card" data-sku="${esc(p.sku)}">
+    <a class="prod-img-wrap" href="/product/?sku=${encodeURIComponent(p.sku)}">
+      <img src="/images/${esc(p.image)}.webp" alt="${esc(p.name)}" width="600" height="600" loading="lazy">
+      ${badge}
+    </a>
+    <div class="prod-body">
+      <span class="prod-brand">${esc(p.brand)}</span>
+      <h3 class="prod-title"><a href="/product/?sku=${encodeURIComponent(p.sku)}">${esc(p.name)}</a></h3>
+      <p class="prod-pack">${esc(p.pack)}</p>
+      <div class="prod-price-row">
+        <span class="prod-price num">${money(p.price)}</span>
+        ${p.mrp ? `<span class="prod-mrp num">${money(p.mrp)}</span>` : ''}
+      </div>
+      <p class="prod-member ${eligible ? '' : 'prod-member--excl'}">
+        ${
+          eligible
+            ? `Member price: <span class="num">${money(memberPrice)}</span>`
+            : p.rxRequired
+            ? 'Prescription required'
+            : 'Standard price · Excluded'
+        }
+      </p>
+      <div class="card-action">
+        <button type="button" class="btn-add-cart" data-add-sku="${esc(p.sku)}">Add to Cart</button>
+      </div>
+    </div>
+  </article>`;
+}
+
+function layout({ title, description, path, bodyClass = '', content }) {
+  const canonical = `${SITE.url}${path}`;
+  const navLinks = [
+    ['Shop', '/shop/'],
+    ['Categories', '/categories/'],
+    ['Prescription', '/prescription/'],
+    ['About', '/about/'],
+    ['Contact', '/contact/'],
+    ['FAQ', '/faq/'],
+  ];
+
+  const jsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'Pharmacy',
+    name: SITE.titleCaseName,
+    alternateName: SITE.nepaliName,
+    url: SITE.url,
+    telephone: `+977-${SITE.phones[0]}`,
+    email: SITE.email,
+    image: `${SITE.url}/images/og.jpg`,
+    address: {
+      '@type': 'PostalAddress',
+      streetAddress: 'Pokhara Metropolitan City-17, Birauta (Urban Health Centre Chowk)',
+      addressLocality: 'Pokhara',
+      addressRegion: 'Gandaki Province',
+      addressCountry: 'NP',
+    },
+    sameAs: [SITE.facebook, SITE.instagram],
+  };
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${esc(title)}</title>
+  <meta name="description" content="${esc(description)}">
+  <link rel="canonical" href="${esc(canonical)}">
+  <meta name="theme-color" content="#0047AB">
+  <meta property="og:site_name" content="${esc(SITE.name)}">
+  <meta property="og:title" content="${esc(title)}">
+  <meta property="og:description" content="${esc(description)}">
+  <meta property="og:image" content="${SITE.url}/images/og.jpg">
+  <meta property="og:url" content="${esc(canonical)}">
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="/favicon.png" type="image/png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wdth,wght@75..100,400..700&family=Noto+Sans+Devanagari:wght@500..800&display=swap">
+  <link rel="stylesheet" href="/src/styles.css">
+  <script type="application/ld+json">${JSON.stringify(jsonLd)}</script>
+  <script type="module" src="/src/app.js"></script>
+</head>
+<body class="${esc(bodyClass)}">
+  ${SVG_SPRITE}
+  <a class="skip" href="#main">Skip to content</a>
+  <div id="jp-live-region" class="sr-only" aria-live="polite"></div>
+
+  <header class="top">
+    <div class="wrap top-row">
+      <a class="brand" href="/" aria-label="${esc(SITE.titleCaseName)} home">
+        <span class="brand-logo" aria-hidden="true">${LOGO_SVG.replace('width="200" height="200"', 'width="38" height="38"')}</span>
+        <span class="brand-text">
+          <span class="brand-en">${esc(SITE.titleCaseName)}</span>
+          <span class="brand-ne" lang="ne">${esc(SITE.nepaliName)}</span>
+        </span>
+      </a>
+
+      <nav class="top-nav" aria-label="Primary navigation">
+        ${navLinks
+          .map(([label, href]) => {
+            if (href === '/categories/') {
+              return `<div class="nav-dropdown">
+                <a class="nav-link" href="/categories/" ${path === '/categories/' ? 'aria-current="page"' : ''}>Categories</a>
+                <div class="nav-menu">
+                  ${CATEGORIES.map(
+                    (c) => `<a href="/shop/?cat=${encodeURIComponent(c.slug)}"><span>${esc(c.name)}</span></a>`
+                  ).join('')}
+                </div>
+              </div>`;
+            }
+            return `<a class="nav-link" href="${href}" ${path === href ? 'aria-current="page"' : ''}>${esc(label)}</a>`;
+          })
+          .join('')}
+      </nav>
+
+      <div class="top-actions">
+        <a class="icon-btn hide-sm" href="/login/" data-auth-link>${ic('i-user')}<span>Sign In</span></a>
+        <button type="button" class="icon-btn icon-btn--cart" data-open-cart aria-label="Open shopping cart">
+          ${ic('i-bag')}
+          <span class="hide-sm">Cart</span>
+          <span class="cart-badge num" data-cart-count hidden>0</span>
+        </button>
+        <button type="button" class="icon-btn icon-btn--sq menu-btn" data-open-nav aria-label="Open navigation menu">${ic('i-menu')}</button>
+      </div>
+    </div>
+
+    <div id="header-search-panel" class="search-bar-panel">
+      <div class="wrap search-row">
+        <div class="search-wrap">
+          <form id="header-search-form" class="search-form" action="/shop/" method="get" role="search">
+            <label for="header-search-input" class="sr-only">Search medicines, surgical supplies, or medical devices</label>
+            ${ic('i-search')}
+            <input id="header-search-input" class="search-input" name="q" type="search" placeholder="Search products" autocomplete="off">
+            <button class="search-btn" type="submit">Search</button>
+          </form>
+          <div id="header-search-results" class="search-results" hidden></div>
+        </div>
+        <a class="search-rx" href="/prescription/">${ic('i-upload')}<span>Upload prescription</span></a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    ${content}
+  </main>
+
+  <footer class="foot">
+    <div class="wrap">
+      <div class="foot-grid">
+        <div>
+          <div class="foot-brand">
+            <span class="brand-logo" aria-hidden="true">${LOGO_SVG.replace('width="200" height="200"', 'width="38" height="38"')}</span>
+            <span class="brand-text">
+              <span class="brand-en">${esc(SITE.titleCaseName)}</span>
+              <span class="brand-ne" lang="ne">${esc(SITE.nepaliName)}</span>
+            </span>
+          </div>
+          <p class="foot-tag"><span lang="ne">${esc(SITE.taglineNe)}</span>${esc(SITE.taglineEn)}</p>
+          <p class="foot-addr">
+            ${esc(SITE.address)}<br>
+            <a href="tel:+977${SITE.phones[0]}">${SITE.phones[0]}</a>, <a href="tel:+977${SITE.phones[1]}">${SITE.phones[1]}</a><br>
+            <a href="mailto:${SITE.email}">${SITE.email}</a>
+          </p>
+          <p class="foot-reg">PAN ${SITE.pan}<br>DDA ${SITE.dda}<br>Reg <span lang="ne">${SITE.industryReg}</span></p>
+        </div>
+
+        <div>
+          <h3>Categories</h3>
+          <ul class="foot-links">
+            ${CATEGORIES.map((c) => `<li><a href="/shop/?cat=${encodeURIComponent(c.slug)}">${esc(c.name)}</a></li>`).join('')}
+          </ul>
+        </div>
+
+        <div>
+          <h3>Customer &amp; Account</h3>
+          <ul class="foot-links">
+            <li><a href="/shop/">Shop All Products</a></li>
+            <li><a href="/prescription/">Prescription Upload</a></li>
+            <li><a href="/cart/">Shopping Cart</a></li>
+            <li><a href="/checkout/">WhatsApp Checkout</a></li>
+            <li><a href="/login/">Customer Login</a></li>
+            <li><a href="/register/">Customer Registration</a></li>
+            <li><a href="/account/">My Account</a></li>
+          </ul>
+        </div>
+
+        <div>
+          <h3>Pharmacy &amp; Policies</h3>
+          <ul class="foot-links">
+            <li><a href="/about/">About Us</a></li>
+            <li><a href="/contact/">Contact Us</a></li>
+            <li><a href="/faq/">FAQ</a></li>
+            <li><a href="/privacy-policy/">Privacy Policy</a></li>
+            <li><a href="/terms/">Terms &amp; Conditions</a></li>
+            <li><a href="/shipping-policy/">Shipping &amp; Delivery</a></li>
+            <li><a href="/return-policy/">Return &amp; Refund Policy</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="foot-bottom">
+        <span>© ${new Date().getFullYear()} ${esc(SITE.titleCaseName)}, Pokhara-17. Regulated dispensing subject to valid prescription &amp; DDA compliance.</span>
+        <span class="foot-bottom-r">
+          <a href="${SITE.facebook}" target="_blank" rel="noopener">Facebook</a>
+          <a href="${SITE.instagram}" target="_blank" rel="noopener">Instagram</a>
+          <span class="credit">Sample homepage by <a href="https://www.moonlapse.tech/" target="_blank" rel="noopener">Moonlapse</a></span>
+        </span>
+      </div>
+    </div>
+  </footer>
+
+  <div id="mobile-callbar" class="callbar" aria-label="Quick contact actions">
+    <a class="btn btn-line" href="tel:+977${SITE.phones[0]}">${ic('i-phone')}<span>Call ${SITE.phones[0]}</span></a>
+    <a class="btn btn-wa" href="/checkout/">${ic('i-wa')}<span>WhatsApp Order</span></a>
+  </div>
+
+  <dialog id="cart-drawer" class="drawer" aria-labelledby="cart-drawer-title">
+    <div class="drawer-head">
+      <h2 id="cart-drawer-title">Shopping Cart</h2>
+      <button type="button" class="icon-btn icon-btn--sq" data-close-drawer aria-label="Close shopping cart">${ic('i-close')}</button>
+    </div>
+    <div id="cart-drawer-body" class="drawer-body"></div>
+    <div id="cart-drawer-foot" class="drawer-foot"></div>
+  </dialog>
+
+  <dialog id="mobile-nav-drawer" class="drawer" aria-labelledby="mobile-nav-title">
+    <div class="drawer-head">
+      <h2 id="mobile-nav-title">${esc(SITE.titleCaseName)}</h2>
+      <button type="button" class="icon-btn icon-btn--sq" data-close-drawer aria-label="Close navigation menu">${ic('i-close')}</button>
+    </div>
+    <div class="drawer-body">
+      <ul class="foot-links" style="gap:4px;">
+        <li><a href="/" style="color:var(--ink);font-weight:700;">Home</a></li>
+        <li><a href="/shop/" style="color:var(--ink);font-weight:700;">Shop All Products</a></li>
+        <li><a href="/categories/" style="color:var(--ink);font-weight:700;">All 8 Categories</a></li>
+        <li><a href="/prescription/" style="color:var(--blue);font-weight:700;">Upload Prescription</a></li>
+        <li><a href="/cart/" style="color:var(--ink);font-weight:700;">Shopping Cart</a></li>
+        <li><a href="/checkout/" style="color:var(--wa);font-weight:700;">WhatsApp Checkout</a></li>
+        <li><a href="/login/" style="color:var(--ink);font-weight:700;">Customer Login</a></li>
+        <li><a href="/register/" style="color:var(--ink);font-weight:700;">Customer Registration</a></li>
+        <li><a href="/account/" style="color:var(--ink);font-weight:700;">My Account</a></li>
+        <li><a href="/about/" style="color:var(--ink);font-weight:700;">About Us</a></li>
+        <li><a href="/contact/" style="color:var(--ink);font-weight:700;">Contact Us</a></li>
+        <li><a href="/faq/" style="color:var(--ink);font-weight:700;">FAQ</a></li>
+      </ul>
+      <div class="alert alert-info">
+        <strong>Pokhara-17, Birauta</strong><br>
+        WhatsApp: <a href="${whatsAppUrl(`Namaste ${SITE.titleCaseName},`)}" target="_blank" rel="noopener">+${SITE.whatsapp}</a>
+      </div>
+    </div>
+  </dialog>
+</body>
+</html>`;
+}
+
+// --- 1. HOME PAGE ---
+// The hero is their shop signboard: royal blue with the Nepali name in large white letters,
+// next to the one offer they have posted themselves (the nebulizer, Facebook reel of 9 Dec).
+const OFFER = PRODUCTS.find((p) => p.sku === 'JP-DEV-001');
+const catCount = (slug) => PRODUCTS.filter((p) => p.category === slug).length;
+const SHELVES = [
+  ['featured', 'Featured', 'home-featured-grid', PRODUCTS.filter((p) => p.featured).slice(0, 8)],
+  ['offers', 'On offer', 'home-offers-grid', PRODUCTS.filter((p) => p.specialOffer).slice(0, 4)],
+  ['best', 'Best sellers', 'home-bestseller-rail', PRODUCTS.filter((p) => p.bestseller)],
+  ['new', 'New in', 'home-new-grid', PRODUCTS.filter((p) => p.newArrival).slice(0, 4)],
+];
+
+const homeHtml = layout({
+  title: `${SITE.titleCaseName} (${SITE.nepaliName}) | Online Pharmacy & Surgical Store`,
+  description: `Shop medical items, surgical products, orthopedic supports, skin care, supplements, baby care, and medical devices at ${SITE.titleCaseName}, Pokhara-17, Birauta. Order via WhatsApp ${SITE.phones[0]}.`,
+  path: '/',
+  bodyClass: 'is-home',
+  content: `
+    <section class="hero" aria-label="Offers and services">
+      <div class="wrap">
+        <h1 class="sr-only">${esc(SITE.titleCaseName)} (${esc(SITE.nepaliName)}), online pharmacy and surgical store in Birauta, Pokhara</h1>
+        <div class="slider" data-slider aria-roledescription="carousel" aria-label="Offers">
+          <div class="slides" data-slides>
+            <article class="slide slide--blue" role="group" aria-roledescription="slide" aria-label="1 of 4">
+              <div class="slide-text">
+                <p class="slide-pill">Save ${money(OFFER.mrp - OFFER.price)}</p>
+                <h2 class="slide-title">Portable nebulizer, now ${money(OFFER.price)}</h2>
+                <p class="slide-sub">Home-use machine with mask and accessories. MRP ${money(OFFER.mrp)}.</p>
+                <div class="slide-actions">
+                  <button type="button" class="btn btn-white" data-add-sku="${esc(OFFER.sku)}">${ic('i-bag')}<span>Add to cart</span></button>
+                  <a class="btn btn-ghost-light" href="/product/?sku=${encodeURIComponent(OFFER.sku)}">View details</a>
+                </div>
+              </div>
+              <div class="slide-art">
+                <img src="/images/${esc(OFFER.image)}.webp" alt="${esc(OFFER.name)}" width="600" height="600" fetchpriority="high">
+                <p class="price-tag"><span>Now</span><strong class="num">${money(OFFER.price)}</strong></p>
+              </div>
+            </article>
+
+            <article class="slide slide--ink" role="group" aria-roledescription="slide" aria-label="2 of 4">
+              <div class="slide-text">
+                <p class="slide-pill">Prescriptions</p>
+                <h2 class="slide-title">Send your prescription. We confirm on WhatsApp.</h2>
+                <p class="slide-sub">A photo or PDF is enough. Only our pharmacist sees it, and nothing is approved automatically.</p>
+                <div class="slide-actions">
+                  <a class="btn btn-white" href="/prescription/">${ic('i-upload')}<span>Upload prescription</span></a>
+                </div>
+              </div>
+              <div class="slide-art slide-art--rx" aria-hidden="true">
+                <div class="rx-paper">
+                  <span class="rx-mark">℞</span>
+                  <span class="rx-line"></span><span class="rx-line rx-line--s"></span><span class="rx-line"></span><span class="rx-line rx-line--m"></span>
+                  <span class="rx-seal">${LOGO_SVG.replace('width="200" height="200"', 'width="64" height="64"')}</span>
+                </div>
+              </div>
+            </article>
+
+            <article class="slide slide--ice" role="group" aria-roledescription="slide" aria-label="3 of 4">
+              <div class="slide-text">
+                <p class="slide-pill">Surgical products</p>
+                <h2 class="slide-title">Surgical supplies, online or at the counter</h2>
+                <p class="slide-sub">Sterile gauze, crepe bandages, nitrile gloves and dressings, from our counter in Birauta.</p>
+                <div class="slide-actions">
+                  <a class="btn btn-primary" href="/shop/?cat=surgical-products">Shop surgical products</a>
+                </div>
+              </div>
+              <div class="slide-art">
+                <img src="/images/prod-surgical.webp" alt="Crepe bandages, gauze and gloves" width="600" height="600" loading="lazy">
+              </div>
+            </article>
+
+            <article class="slide slide--deep" role="group" aria-roledescription="slide" aria-label="4 of 4">
+              <div class="slide-text">
+                <p class="slide-pill" lang="ne">${esc(SITE.taglineNe)}</p>
+                <h2 class="slide-title">Members save 5% on eligible items</h2>
+                <p class="slide-sub">Make a free account and the discount comes off by itself. Proposed rate, waiting for the owner's approval. Prescription items and infant formula are not included.</p>
+                <div class="slide-actions">
+                  <a class="btn btn-white" href="/register/">Create a free account</a>
+                  <button type="button" class="btn btn-ghost-light" data-toggle-demo-member>Preview 5% Off</button>
+                </div>
+              </div>
+              <div class="slide-art slide-art--pct" aria-hidden="true"><span>5%</span></div>
+            </article>
+          </div>
+
+          <div class="slider-bar">
+            <div class="dots" role="group" aria-label="Choose a slide">
+              ${[1, 2, 3, 4].map((n) => `<button type="button" data-dot="${n - 1}" aria-label="Show slide ${n} of 4"${n === 1 ? ' aria-current="true"' : ''}></button>`).join('')}
+            </div>
+            <div class="slider-ctl">
+              <button type="button" data-slide-pause aria-label="Pause the slides"><svg class="ic ic-pause" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg><svg class="ic ic-play" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5v14l11-7z"/></svg></button>
+              <button type="button" data-slide-prev aria-label="Previous slide">${ic('i-chevron-l')}</button>
+              <button type="button" data-slide-next aria-label="Next slide">${ic('i-chevron-r')}</button>
+            </div>
+          </div>
+        </div>
+
+        <nav class="cat-row" aria-label="Shop by category">
+          ${CATEGORIES.map(
+            (c) => `<a href="/shop/?cat=${encodeURIComponent(c.slug)}">
+              <img src="/images/${esc(c.image)}.webp" alt="" width="240" height="240" loading="lazy">
+              <span>${esc(c.name)}</span>
+            </a>`
+          ).join('')}
+        </nav>
+      </div>
+    </section>
+
+    <section class="facts" aria-label="About the pharmacy">
+      <dl class="wrap facts-row">
+        <div><dt>Registered with DDA</dt><dd class="num">${SITE.dda}</dd></div>
+        <div><dt>Orders confirmed on WhatsApp</dt><dd><a href="${whatsAppUrl(`Namaste ${SITE.titleCaseName},`)}" target="_blank" rel="noopener">${SITE.whatsappDisplay}</a></dd></div>
+        <div><dt>Prescriptions checked by</dt><dd>Our pharmacist, never automatically</dd></div>
+        <div><dt>Counter</dt><dd>Birauta, Pokhara-17</dd></div>
+      </dl>
+    </section>
+
+    <section class="shelf shelf-tint" id="featured-products">
+      <div class="wrap">
+        <div class="shelf-head">
+          <h2 class="shelf-title">In the shop</h2>
+          <a class="shelf-link" href="/shop/">See all ${PRODUCTS.length} products</a>
+        </div>
+        <div class="tabs" role="tablist" aria-label="Product lists" data-tabs>
+          ${SHELVES.map(
+            ([key, label], i) => `<button type="button" role="tab" id="tab-${key}" aria-controls="panel-${key}" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}">${label}</button>`
+          ).join('')}
+        </div>
+        ${SHELVES.map(
+          ([key, , id, list], i) => `<div role="tabpanel" id="panel-${key}" aria-labelledby="tab-${key}" ${i === 0 ? '' : 'hidden'}>
+            <div id="${id}" class="prod-grid">${list.map(staticProductCard).join('')}</div>
+          </div>`
+        ).join('')}
+      </div>
+    </section>
+
+    <section class="shelf rx-band" id="prescription">
+      <div class="wrap rx-band-grid">
+        <div>
+          <h2 class="shelf-title">Have a prescription? Send a photo.</h2>
+          <p class="rx-band-sub">Your prescription stays private. Only our pharmacist sees it, and nothing is approved automatically.</p>
+          <ol class="steps">
+            <li><strong>Upload it</strong><span>A clear photo or PDF, up to 10 MB.</span></li>
+            <li><strong>Our pharmacist checks it</strong><span>We look at every line before anything is packed.</span></li>
+            <li><strong>We confirm on WhatsApp</strong><span>Price and pickup or delivery, before you pay.</span></li>
+          </ol>
+        </div>
+        <div class="rx-drop-card">
+          <label class="rx-dropzone rx-dropzone--lg" for="hero-rx-quick-input">
+            ${ic('i-upload')}
+            <strong>Choose a photo or PDF</strong>
+            <span>JPG, PNG or PDF, up to 10 MB each</span>
+          </label>
+          <input id="hero-rx-quick-input" type="file" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf" multiple class="sr-only">
+          <div id="hero-rx-quick-out" hidden></div>
+          <a class="btn btn-primary btn-block" href="/prescription/">Open the upload form</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="shelf" id="services">
+      <div class="wrap care-grid">
+        <div>
+          <h2 class="shelf-title">At the counter, too</h2>
+          <p class="rx-band-sub">Walk in at Urban Health Centre Chowk for checkups and advice, not only shopping.</p>
+        </div>
+        <ul class="care-list">
+          <li><h3>BP and blood sugar checkups</h3></li>
+          <li><h3>Flu vaccination</h3></li>
+          <li><h3>Lab sample collection</h3></li>
+          <li><h3>Autoclave sterilization</h3></li>
+          <li><h3>Advice from the pharmacist on your medicines</h3></li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="visit" id="visit">
+      <iframe class="gmap-box" title="Map to Jaimini Pharmacy, Birauta, Pokhara" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="https://www.google.com/maps?q=Birauta+Pokhara+17+Nepal&amp;output=embed"></iframe>
+      <div class="wrap">
+        <div class="store-card">
+          <h2>Visit the pharmacy</h2>
+          <p class="ne" lang="ne">${esc(SITE.addressNe)}</p>
+          <dl class="store-facts">
+            <div><dt>Address</dt><dd>${esc(SITE.address)}</dd></div>
+            <div><dt>Phone</dt><dd><a href="tel:+977${SITE.phones[0]}">${SITE.phones[0]}</a> <a href="tel:+977${SITE.phones[1]}">${SITE.phones[1]}</a></dd></div>
+            <div><dt>Email</dt><dd><a href="mailto:${SITE.email}">${SITE.email}</a></dd></div>
+          </dl>
+          <div class="store-actions">
+            <a class="btn btn-primary" href="${SITE.mapsUrl}" target="_blank" rel="noopener">${ic('i-pin')}<span>Get directions</span></a>
+            <a class="btn btn-wa" href="${whatsAppUrl(`Namaste ${SITE.titleCaseName}, I have a question.`)}" target="_blank" rel="noopener">${ic('i-wa')}<span>WhatsApp us</span></a>
+          </div>
+        </div>
+      </div>
+    </section>
+  `,
+});
+
+// --- 2. SHOP PAGE ---
+const shopHtml = layout({
+  title: `Shop All Products | ${SITE.titleCaseName}`,
+  description: 'Browse all 8 pharmacy and healthcare categories at Jaimini Pharmacy Pokhara-17. Filter by category, special offers, best sellers, or member-eligible items.',
+  path: '/shop/',
+  content: `
+    <section class="page-head">
+      <div class="wrap">
+        ${crumbsNav([['Home', '/'], ['Shop / All Products', '/shop/']])}
+        <h1 class="sec-title">Shop All Products</h1>
+        <p class="sec-sub">Filter by category, special offers, or member-discount eligibility.</p>
+      </div>
+    </section>
+    <section class="sec">
+      <div class="wrap">
+        <div class="filter-bar">
+          <label class="sr-only" for="filter-q">Search within shop</label>
+          <input id="filter-q" type="search" placeholder="Search product, brand, or use…" style="flex:1;min-width:200px;">
+          <label class="sr-only" for="filter-cat">Filter by category</label>
+          <select id="filter-cat">
+            <option value="all">All 8 Categories</option>
+            ${CATEGORIES.map((c) => `<option value="${esc(c.slug)}">${esc(c.name)}</option>`).join('')}
+          </select>
+          <label class="sr-only" for="filter-type">Filter by badge</label>
+          <select id="filter-type">
+            <option value="all">All Products</option>
+            <option value="offers">Special Offers</option>
+            <option value="bestseller">Best Sellers</option>
+            <option value="new">New Arrivals</option>
+            <option value="member">5% Member Eligible</option>
+            <option value="rx">Prescription Required</option>
+          </select>
+          <label class="sr-only" for="filter-sort">Sort products</label>
+          <select id="filter-sort">
+            <option value="featured">Sort: Featured</option>
+            <option value="price-asc">Price: Low to High</option>
+            <option value="price-desc">Price: High to Low</option>
+          </select>
+          <span id="shop-count" style="font-size:13.5px;font-weight:700;color:var(--muted);"></span>
+        </div>
+        <div id="shop-grid" class="prod-grid">
+          ${PRODUCTS.map(staticProductCard).join('')}
+        </div>
+      </div>
+    </section>
+  `,
+});
+
+// --- 3. PRODUCT DETAILS PAGE ---
+const productHtml = layout({
+  title: `Product Details | ${SITE.titleCaseName}`,
+  description: 'Inspect product pack details, usage & storage guidance, standard vs. member pricing, and compliance notices.',
+  path: '/product/',
+  content: `
+    <section class="page-head">
+      <div class="wrap">
+        ${crumbsNav([['Home', '/'], ['Shop', '/shop/'], ['Product Details', '/product/']])}
+        <p id="pdp-crumb-title" style="margin:0;font-weight:700;color:var(--blue);font-size:14px;">Product Specification</p>
+      </div>
+    </section>
+    <section class="sec">
+      <div class="wrap" id="product-detail-root">
+        <p>Loading product specifications…</p>
+      </div>
+    </section>
+    <section class="sec sec-ice">
+      <div class="wrap">
+        <div class="sec-head">
+          <div><h2 class="sec-title">Related Products</h2></div>
+          <a class="btn btn-line btn-sm" href="/shop/">Back to Shop</a>
+        </div>
+        <div id="pdp-related" class="prod-grid"></div>
+      </div>
+    </section>
+  `,
+});
+
+// --- 4. CATEGORIES PAGE ---
+const categoriesHtml = layout({
+  title: `Product Categories & Subcategories | ${SITE.titleCaseName}`,
+  description: 'Explore all 8 organized product categories and subcategories at Jaimini Pharmacy, Pokhara-17.',
+  path: '/categories/',
+  content: `
+    <section class="page-head">
+      <div class="wrap">
+        ${crumbsNav([['Home', '/'], ['Product Categories', '/categories/']])}
+        <h1 class="sec-title">Product Categories &amp; Subcategories</h1>
+        <p class="sec-sub">Select any department or subcategory below to browse products.</p>
+      </div>
+    </section>
+    <section class="sec">
+      <div class="wrap" style="display:grid;gap:16px;">
+        ${CATEGORIES.map(
+          (c) => `<div class="policy-card" style="display:grid;gap:14px;">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
+              <div style="display:flex;align-items:center;gap:16px;">
+                <img src="/images/${esc(c.image)}.webp" alt="${esc(c.name)}" width="72" height="72" style="width:72px;height:72px;border-radius:8px;object-fit:cover;background:var(--ice);">
+                <div>
+                  <h2 style="margin:0;color:var(--ink);font-size:20px;">${esc(c.name)}</h2>
+                  <p style="margin:4px 0 0;color:var(--muted);font-size:14px;">${esc(c.shortDesc)}</p>
+                </div>
+              </div>
+              <a class="btn btn-primary btn-sm" href="/shop/?cat=${encodeURIComponent(c.slug)}">Browse ${esc(c.name)}</a>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;padding-top:12px;border-top:1px solid var(--ice);">
+              ${c.subcategories
+                .map(
+                  (sub) => `<a class="chip" href="/shop/?cat=${encodeURIComponent(c.slug)}&sub=${encodeURIComponent(sub)}">${esc(sub)}</a>`
+                )
+                .join('')}
+            </div>
+          </div>`
+        ).join('')}
+      </div>
+    </section>
+  `,
+});
+
+// --- 5. SHOPPING CART PAGE ---
+const cartHtml = layout({
+  title: `Shopping Cart | ${SITE.titleCaseName}`,
+  description: 'Review your selected pharmacy items, update quantities, preview 5% Member Discounts, and proceed to WhatsApp Checkout.',
+  path: '/cart/',
+  content: `
+    <section class="page-head">
+      <div class="wrap">
+        ${crumbsNav([['Home', '/'], ['Shopping Cart', '/cart/']])}
+        <h1 class="sec-title">Shopping Cart</h1>
+        <p class="sec-sub">Adjust quantities or preview Guest vs. 5% Member pricing before preparing your WhatsApp order.</p>
+      </div>
+    </section>
+    <section class="sec">
+      <div class="wrap" id="cart-page-root"></div>
+    </section>
+  `,
+});
+
+// --- 6. CHECKOUT PAGE ---
+const checkoutHtml = layout({
+  title: `Checkout & WhatsApp Order | ${SITE.titleCaseName}`,
+  description: 'Enter delivery or store pickup details and submit your Pending Confirmation order directly via WhatsApp (+9779867887979).',
+  path: '/checkout/',
+  content: `
+    <section class="page-head">
+      <div class="wrap">
+        ${crumbsNav([['Home', '/'], ['Cart', '/cart/'], ['WhatsApp Checkout', '/checkout/']])}
+        <h1 class="sec-title">Checkout &amp; WhatsApp Order Submission</h1>
+        <p class="sec-sub">Generates one duplicate-safe Order Reference per cart and opens WhatsApp (+9779867887979) with your complete order details.</p>
+      </div>
+    </section>
+    <section class="sec">
+      <div class="wrap" id="checkout-root"></div>
+    </section>
+  `,
+});
+
+// --- 7. LOGIN PAGE ---
+const loginHtml = layout({
+  title: `Customer Login | ${SITE.titleCaseName}`,
+  description: 'Log in to your Jaimini Pharmacy customer account to view order history and apply the proposed 5% Member Discount on eligible products.',
+  path: '/login/',
+  content: `
+    <section class="page-head">
+      <div class="wrap">
+        ${crumbsNav([['Home', '/'], ['Customer Login', '/login/']])}
+        <h1 class="sec-title">Customer Login</h1>
+      </div>
+    </section>
+    <section class="sec">
+      <div class="wrap bento-2" style="align-items:start;">
+        <div class="rx-box">
+          <form id="login-form" class="form-grid" novalidate>
+            <h2 style="margin:0;font-size:22px;">Sign In to Your Account</h2>
+            <div class="field"><label for="login-id">Mobile Number or Email *</label><input id="login-id" required placeholder="98XXXXXXXX or email"></div>
+            <div class="field"><label for="login-pw">Password *</label><input id="login-pw" type="password" required placeholder="Enter your password"></div>
+            <div id="login-msg" hidden></div>
+            <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+              <button type="submit" class="btn btn-primary">Log In</button>
+              <button type="button" class="btn btn-line" id="forgot-btn">Forgot Password?</button>
+              <button type="button" class="btn btn-line" data-toggle-demo-member>Preview 5% Off</button>
+            </div>
+            <div id="forgot-panel" class="alert alert-info" hidden>
+              <strong>Password Reset</strong><br>
+              Enter your registered mobile number or email above and click below to request reset instructions.
+              <div style="margin-top:10px;"><button type="button" class="btn btn-primary btn-sm" id="reset-pw-btn">Send Reset Link / OTP</button></div>
+              <p id="reset-msg" style="margin:8px 0 0;font-weight:600;color:var(--wa);" hidden></p>
+            </div>
+            <p style="margin:6px 0 0;font-size:14px;color:var(--muted);">Prefer to shop without an account? <a href="/shop/" style="color:var(--blue);font-weight:700;">Continue as Guest →</a></p>
+          </form>
+        </div>
+
+        <div class="panel-blue">
+          <div>
+            <span class="badge" style="background:rgb(255 255 255 / 0.16);color:#fff;margin-bottom:12px;">Exclusive Member Discount</span>
+            <h2 class="sec-title" style="font-size:24px;">JOIN JAIMINI PHARMACY &amp; ENJOY EXTRA DISCOUNTS!</h2>
+            <p style="margin:10px 0 14px;color:#E2ECFC;">Create your FREE account and receive an additional discount on eligible products.</p>
+            <ul style="margin:0;padding-left:18px;color:#DCE8FC;display:grid;gap:6px;font-size:14px;">
+              <li>Proposed 5% automatic discount on eligible healthcare &amp; surgical items.</li>
+              <li>Faster repeat checkout and saved Order History.</li>
+              <li>Restricted &amp; prescription items remain excluded per Nepalese regulations.</li>
+            </ul>
+          </div>
+          <div><a class="btn btn-white" href="/register/">Create Free Account</a></div>
+        </div>
+      </div>
+    </section>
+  `,
+});
+
+// --- 8. REGISTER PAGE ---
+const registerHtml = layout({
+  title: `Customer Registration | ${SITE.titleCaseName}`,
+  description: 'Create your free Jaimini Pharmacy customer account and enjoy extra discounts on eligible products.',
+  path: '/register/',
+  content: `
+    <section class="page-head">
+      <div class="wrap">
+        ${crumbsNav([['Home', '/'], ['Customer Registration', '/register/']])}
+        <h1 class="sec-title">Create Your Free Customer Account</h1>
+      </div>
+    </section>
+    <section class="sec">
+      <div class="wrap bento-2" style="align-items:start;">
+        <div class="rx-box">
+          <form id="register-form" class="form-grid" novalidate>
+            <h2 style="margin:0;font-size:22px;">Customer Registration</h2>
+            <div class="field"><label for="reg-name">Full Name *</label><input id="reg-name" required autocomplete="name" placeholder="e.g. Sita Gurung"></div>
+            <div class="form-row-2">
+              <div class="field"><label for="reg-mobile">Mobile Number *</label><input id="reg-mobile" type="tel" required autocomplete="tel" placeholder="98XXXXXXXX"></div>
+              <div class="field"><label for="reg-email">Email Address (Optional)</label><input id="reg-email" type="email" autocomplete="email" placeholder="name@example.com"></div>
+            </div>
+            <div class="form-row-2">
+              <div class="field"><label for="reg-pw">Password *</label><input id="reg-pw" type="password" required minlength="6" placeholder="Min 6 characters"></div>
+              <div class="field"><label for="reg-pw2">Confirm Password *</label><input id="reg-pw2" type="password" required minlength="6" placeholder="Re-enter password"></div>
+            </div>
+            <div id="reg-msg" hidden></div>
+            <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+              <button type="submit" class="btn btn-primary">Register &amp; Activate Account</button>
+              <a class="btn btn-line" href="/login/">Already Registered? Log In</a>
+            </div>
+          </form>
+        </div>
+
+        <div class="panel-blue">
+          <div>
+            <span class="badge" style="background:rgb(255 255 255 / 0.16);color:#fff;margin-bottom:12px;">Member Benefit</span>
+            <h2 class="sec-title" style="font-size:24px;">JOIN JAIMINI PHARMACY &amp; ENJOY EXTRA DISCOUNTS!</h2>
+            <p style="margin:10px 0 0;color:#E2ECFC;">Create your FREE account and receive an additional discount on eligible products.</p>
+          </div>
+          <p style="margin:0;font-size:13.5px;color:#CFE1FF;">Note: The proposed 5% member discount applies once per eligible item and excludes prescription-only medicines and regulated infant nutrition. Subject to final owner approval and Nepalese DDA compliance.</p>
+        </div>
+      </div>
+    </section>
+  `,
+});
+
+// --- 9. MY ACCOUNT PAGE ---
+const accountHtml = layout({
+  title: `My Account & Order History | ${SITE.titleCaseName}`,
+  description: 'Manage your Jaimini Pharmacy profile, inspect Order History and Order Details, and track Prescription Upload statuses.',
+  path: '/account/',
+  content: `
+    <section class="page-head">
+      <div class="wrap">
+        ${crumbsNav([['Home', '/'], ['My Account', '/account/']])}
+        <h1 class="sec-title">My Account, Profile &amp; Order History</h1>
+      </div>
+    </section>
+    <section class="sec">
+      <div class="wrap" id="account-root"></div>
+    </section>
+    <dialog id="order-detail-modal" class="modal" aria-labelledby="od-title">
+      <div class="drawer-head">
+        <h2 id="od-title">Order Details</h2>
+        <button type="button" class="icon-btn icon-btn--sq" data-close-drawer aria-label="Close order details">${ic('i-close')}</button>
+      </div>
+      <div id="order-detail-body" style="padding:20px;"></div>
+    </dialog>
+  `,
+});
+
+// --- 10. PRESCRIPTION UPLOAD PAGE ---
+const prescriptionHtml = layout({
+  title: `Prescription Upload | ${SITE.titleCaseName}`,
+  description: 'Securely upload your doctor prescription (JPG, JPEG, PNG, PDF up to 10 MB) for pharmacist-only review at Jaimini Pharmacy.',
+  path: '/prescription/',
+  content: `
+    <section class="page-head">
+      <div class="wrap">
+        ${crumbsNav([['Home', '/'], ['Prescription Upload', '/prescription/']])}
+        <h1 class="sec-title">Secure Doctor Prescription Upload</h1>
+        <p class="sec-sub">Private handling for JPG, JPEG, PNG, and PDF files (up to 10 MB per file). Reviewed strictly by authorized Jaimini Pharmacy personnel.</p>
+      </div>
+    </section>
+    <section class="sec">
+      <div class="wrap checkout-grid">
+        <div class="rx-box" data-rx-widget>
+          <h2 style="margin:0 0 14px;font-size:20px;">Upload Prescription Files</h2>
+          <form class="form-grid" novalidate>
+            <div class="form-row-2">
+              <div class="field"><label for="rx-name">Full Name *</label><input id="rx-name" name="rxName" required placeholder="Patient or customer full name"></div>
+              <div class="field"><label for="rx-mobile">Mobile Number *</label><input id="rx-mobile" name="rxMobile" type="tel" required placeholder="98XXXXXXXX"></div>
+            </div>
+            <div class="field"><label for="rx-order-ref">Related Order Reference (if applicable)</label><input id="rx-order-ref" name="rxOrderRef" placeholder="e.g. #JP-20261213-4821"></div>
+            <label class="rx-dropzone" for="rx-file-main">
+              <strong>Choose or Capture Prescription File(s)</strong>
+              <span style="display:block;font-size:13px;color:var(--muted);margin-top:4px;">Accepted: JPG, JPEG, PNG, PDF · Max 10 MB per file · Multiple files allowed</span>
+            </label>
+            <input id="rx-file-main" data-rx-input type="file" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf" multiple class="sr-only">
+            <ul data-rx-list class="rx-file-list"></ul>
+            <div class="field"><label for="rx-notes">Additional Notes</label><textarea id="rx-notes" name="rxNotes" rows="3" placeholder="Dosage duration, pickup vs delivery, or questions for our pharmacist"></textarea></div>
+            <label class="check-label"><input type="checkbox" name="rxConsent"> I consent to Jaimini Pharmacy storing and reviewing my prescription privately for healthcare dispensing only.</label>
+            <div data-rx-err class="alert alert-err" hidden></div>
+            <div data-rx-out class="alert alert-ok" hidden></div>
+            <button type="submit" class="btn btn-primary">Submit Prescription Securely</button>
+          </form>
+        </div>
+
+        <div style="display:grid;gap:16px;">
+          <div class="policy-card">
+            <h3 style="margin-top:0;color:var(--blue);font-size:17px;">File Security &amp; Privacy Standards</h3>
+            <ul style="margin:10px 0 0;padding-left:18px;color:var(--muted);display:grid;gap:6px;font-size:14px;">
+              <li>Extension &amp; actual MIME type verified before acceptance.</li>
+              <li>Maximum 10 MB per file; remove or replace files freely before submission.</li>
+              <li>Stored privately — <strong>never</strong> exposed via public media URLs or WhatsApp links.</li>
+              <li>WhatsApp receives only your Order Reference noting private review in the Admin Dashboard.</li>
+            </ul>
+          </div>
+          <div class="policy-card">
+            <h3 style="margin-top:0;color:var(--blue);font-size:17px;">Pharmacist Verification Workflow</h3>
+            <p style="margin:8px 0 12px;font-size:14px;color:var(--muted);">No automated AI prescription approval, diagnosis, or medicine substitution is performed. Every submission moves cleanly through authorized statuses:</p>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;">
+              <span class="badge badge-rx">1. Pending Review</span>
+              <span class="badge badge-offer">2. Verified</span>
+              <span class="badge badge-otc">3. Requires Clarification</span>
+              <span class="badge badge-excluded">4. Rejected</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  `,
+});
+
+// --- 11. ABOUT US PAGE ---
+const aboutHtml = layout({
+  title: `About Us | ${SITE.titleCaseName} (${SITE.nepaliName})`,
+  description: 'Learn about Jaimini Pharmacy in Pokhara-17, Birauta — DDA registered retail pharmacy, surgical supplies center, and community healthcare.',
+  path: '/about/',
+  content: `
+    <section class="page-head">
+      <div class="wrap">
+        ${crumbsNav([['Home', '/'], ['About Us', '/about/']])}
+        <h1 class="sec-title">About ${esc(SITE.titleCaseName)} (<span class="ne" lang="ne">${esc(SITE.nepaliName)}</span>)</h1>
+        <p class="sec-sub"><span class="ne" lang="ne" style="color:var(--blue);font-weight:700;">${esc(SITE.taglineNe)}</span> — ${esc(SITE.taglineEn)}</p>
+      </div>
+    </section>
+    <section class="sec">
+      <div class="wrap split-2">
+        <div>
+          <h2 class="sec-title" style="font-size:26px;margin-bottom:12px;">Community Pharmacy &amp; Surgical Supply Center in Birauta</h2>
+          <p style="color:var(--muted);margin-bottom:12px;">Located at <strong>${esc(SITE.address)}</strong>, Jaimini Pharmacy serves families across Pokhara with authentic allopathic medicines, surgical supplies, orthopedic supports, home diagnostic devices, and qualified pharmacist counseling led by <strong>${esc(SITE.contactPerson)}</strong>.</p>
+          <p style="color:var(--muted);">Beyond retail dispensing, our Birauta counter conducts blood pressure and blood sugar screenings, seasonal flu vaccinations, and public health education on safe medication practices and antimicrobial stewardship.</p>
+          <div class="policy-card" style="margin-top:16px;">
+            <strong>Official Registration &amp; Compliance</strong>
+            <p class="mono" style="margin:6px 0 0;font-size:13px;color:var(--muted);">
+              DDA Registration No.: ${SITE.dda}<br>
+              PAN Number: ${SITE.pan}<br>
+              Kaski Industry Reg.: ${SITE.industryReg}
+            </p>
+          </div>
+        </div>
+        <div class="care-photo" style="margin:0;">
+          <img src="/images/about-care-600.webp" srcset="/images/about-care-600.webp 600w, /images/about-care-1000.webp 1000w" sizes="(min-width: 900px) 46vw, 100vw" width="1000" height="750" alt="Pharmacist verifying healthcare product and blood pressure monitor">
+        </div>
+      </div>
+    </section>
+    <section class="sec sec-ice">
+      <div class="wrap">
+        <h2 class="sec-title" style="margin-bottom:8px;">Pharmacy Services &amp; Future-Ready Architecture</h2>
+        <p class="sec-sub" style="margin-bottom:18px;">Built lightweight for Babal.Host compatibility, ready for future online payments, delivery tracking, and Medipro inventory sync when approved.</p>
+        <ul class="care-list" style="max-width:860px;">
+          ${SERVICES.map(
+            (s) => `<li>
+              <h3>${esc(s.title)}</h3>
+              <span class="ne" lang="ne">${esc(s.titleNe)}</span>
+              <p>${esc(s.desc)}</p>
+            </li>`
+          ).join('')}
+        </ul>
+      </div>
+    </section>
+  `,
+});
+
+// --- 12. CONTACT US PAGE ---
+const contactHtml = layout({
+  title: `Contact Us & Location | ${SITE.titleCaseName}`,
+  description: 'Contact Jaimini Pharmacy at Pokhara-17, Birauta (Urban Health Centre Chowk). Call 9867887979 / 9846936831 or message on WhatsApp.',
+  path: '/contact/',
+  content: `
+    <section class="page-head">
+      <div class="wrap">
+        ${crumbsNav([['Home', '/'], ['Contact Us', '/contact/']])}
+        <h1 class="sec-title">Contact Jaimini Pharmacy</h1>
+        <p class="sec-sub">${esc(SITE.address)} · Grievance &amp; Pharmacist Desk: ${esc(SITE.contactPerson)}</p>
+      </div>
+    </section>
+    <section class="sec">
+      <div class="wrap split-2" style="align-items:start;">
+        <div class="policy-card" style="display:grid;gap:12px;">
+          <h2 style="margin:0;color:var(--blue);font-size:20px;">Direct Contact &amp; Store Location</h2>
+          <p style="margin:0;"><strong>Address:</strong> ${esc(SITE.address)}<br><span class="ne" lang="ne" style="color:var(--muted);">${esc(SITE.addressNe)}</span></p>
+          <p style="margin:0;"><strong>Phone Numbers:</strong> <a href="tel:+977${SITE.phones[0]}">${SITE.phones[0]}</a>, <a href="tel:+977${SITE.phones[1]}">${SITE.phones[1]}</a></p>
+          <p style="margin:0;"><strong>WhatsApp Orders:</strong> <a href="${whatsAppUrl(`Namaste ${SITE.titleCaseName},`)}" target="_blank" rel="noopener">${SITE.whatsappDisplay}</a></p>
+          <p style="margin:0;"><strong>Emails:</strong> <a href="mailto:${SITE.email}">${SITE.email}</a> · <a href="mailto:${SITE.supportEmail}">${SITE.supportEmail}</a></p>
+          <p class="mono" style="margin:0;font-size:13px;color:var(--muted);">PAN: ${SITE.pan} · DDA Reg: ${SITE.dda}</p>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;padding-top:6px;">
+            <a class="btn btn-primary btn-sm" href="${SITE.mapsUrl}" target="_blank" rel="noopener">${ic('i-pin')}<span>Get Directions</span></a>
+            <a class="btn btn-wa btn-sm" href="${whatsAppUrl(`Namaste ${SITE.titleCaseName}, I'd like to ask about product availability.`)}" target="_blank" rel="noopener">${ic('i-wa')}<span>Message on WhatsApp</span></a>
+          </div>
+        </div>
+
+        <form id="contact-wa-form" class="rx-box form-grid">
+          <h2 style="margin:0;font-size:20px;">Send a Quick WhatsApp Inquiry</h2>
+          <div class="field"><label for="c-name">Your Name *</label><input id="c-name" required placeholder="Full name"></div>
+          <div class="field"><label for="c-mobile">Mobile Number *</label><input id="c-mobile" type="tel" required placeholder="98XXXXXXXX"></div>
+          <div class="field"><label for="c-msg">Your Question *</label><textarea id="c-msg" rows="3" required placeholder="Ask about stock, store pickup, or surgical supplies…"></textarea></div>
+          <button type="submit" class="btn btn-wa">${ic('i-wa')}<span>Send Inquiry on WhatsApp</span></button>
+        </form>
+      </div>
+    </section>
+  `,
+});
+
+// --- 13. FAQ PAGE ---
+const faqHtml = layout({
+  title: `Frequently Asked Questions | ${SITE.titleCaseName}`,
+  description: 'Answers about WhatsApp orders, Pending Confirmation status, Member 5% discounts, private prescription uploads, and delivery/pickup.',
+  path: '/faq/',
+  content: `
+    <section class="page-head">
+      <div class="wrap">
+        ${crumbsNav([['Home', '/'], ['FAQ', '/faq/']])}
+        <h1 class="sec-title">Frequently Asked Questions</h1>
+        <p class="sec-sub">Clear answers on WhatsApp ordering, member discounts, prescription safety, and Birauta store pickup.</p>
+      </div>
+    </section>
+    <section class="sec">
+      <div class="wrap">
+        <div class="faq-list">
+          ${FAQ.map(
+            (item, idx) => `<details class="faq-item"${idx === 0 ? ' open' : ''}>
+              <summary><span>${esc(item.q)}</span><span aria-hidden="true">+</span></summary>
+              <p>${esc(item.a)}</p>
+            </details>`
+          ).join('')}
+        </div>
+      </div>
+    </section>
+  `,
+});
+
+// --- 14-17. POLICY PAGES ---
+function renderPolicyPage(policy, path) {
+  return layout({
+    title: `${policy.title} | ${SITE.titleCaseName}`,
+    description: `${policy.title} for ${SITE.titleCaseName}, Pokhara-17, Birauta, Kaski, Nepal.`,
+    path,
+    content: `
+      <section class="page-head">
+        <div class="wrap">
+          ${crumbsNav([['Home', '/'], [policy.title, path]])}
+          <h1 class="sec-title">${esc(policy.title)}</h1>
+          <p class="sec-sub">${esc(SITE.name)} · DDA Reg: <span class="mono">${SITE.dda}</span> · PAN: <span class="mono">${SITE.pan}</span></p>
+        </div>
+      </section>
+      <section class="sec">
+        <div class="wrap">
+          <div class="policy-doc">
+            ${policy.sections
+              .map(
+                (s) => `<article class="policy-card">
+                  <h2>${esc(s.heading)}</h2>
+                  <p>${esc(s.body)}</p>
+                </article>`
+              )
+              .join('')}
+          </div>
+        </div>
+      </section>
+    `,
+  });
+}
+
+// --- Write All Files to dist/ ---
+const PAGES = [
+  ['index.html', homeHtml],
+  ['shop/index.html', shopHtml],
+  ['product/index.html', productHtml],
+  ['categories/index.html', categoriesHtml],
+  ['cart/index.html', cartHtml],
+  ['checkout/index.html', checkoutHtml],
+  ['login/index.html', loginHtml],
+  ['register/index.html', registerHtml],
+  ['account/index.html', accountHtml],
+  ['prescription/index.html', prescriptionHtml],
+  ['about/index.html', aboutHtml],
+  ['contact/index.html', contactHtml],
+  ['faq/index.html', faqHtml],
+  ['privacy-policy/index.html', renderPolicyPage(POLICIES.privacy, '/privacy-policy/')],
+  ['terms/index.html', renderPolicyPage(POLICIES.terms, '/terms/')],
+  ['shipping-policy/index.html', renderPolicyPage(POLICIES.shipping, '/shipping-policy/')],
+  ['return-policy/index.html', renderPolicyPage(POLICIES.returns, '/return-policy/')],
+];
+
+mkdirSync(OUT, { recursive: true });
+cpSync('images', `${OUT}/images`, {
+  recursive: true,
+  filter: (src) => !src.includes('/raw') && !src.endsWith('/raw'),
+});
+cpSync('src', `${OUT}/src`, {
+  recursive: true,
+  filter: (src) => !src.endsWith('.test.mjs'),
+});
+cpSync('data.js', `${OUT}/data.js`);
+
+for (const [rel, html] of PAGES) {
+  const full = `${OUT}/${rel}`;
+  mkdirSync(full.slice(0, full.lastIndexOf('/')), { recursive: true });
+  writeFileSync(full, html);
+}
+
+const urls = PAGES.map(([rel]) => `${SITE.url}/${rel.replace(/index\.html$/, '')}`);
+writeFileSync(
+  `${OUT}/sitemap.xml`,
+  `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls
+    .map((u) => `  <url><loc>${u}</loc></url>`)
+    .join('\n')}\n</urlset>\n`
+);
+writeFileSync(`${OUT}/robots.txt`, `User-agent: *\nAllow: /\nSitemap: ${SITE.url}/sitemap.xml\n`);
+writeFileSync(
+  `${OUT}/llms.txt`,
+  `# ${SITE.titleCaseName} (${SITE.nepaliName})\n${SITE.taglineEn}\nAddress: ${SITE.address}\nPhones: ${SITE.phones.join(', ')}\nWhatsApp: +${SITE.whatsapp}\nDDA Reg: ${SITE.dda}\nPAN: ${SITE.pan}\n`
+);
+
+console.log(`Built ${PAGES.length} pages + sitemap.xml + robots.txt into ${OUT}/`);
