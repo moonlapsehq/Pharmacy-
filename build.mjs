@@ -1,12 +1,12 @@
 // Static generator for Jaimini Pharmacy (17 required pages + SEO files).
 // Run: node build.mjs
-import { mkdirSync, writeFileSync, readFileSync, cpSync } from 'node:fs';
+import { mkdirSync, writeFileSync, cpSync } from 'node:fs';
 import { SITE, DISCOUNT_CONFIG, CATEGORIES, PRODUCTS, SERVICES, FAQ, POLICIES } from './data.js';
 import { money, whatsAppUrl } from './src/order.js';
 import { productCard } from './src/card.js';
 
 const OUT = 'dist';
-const LOGO_SVG = readFileSync('images/logo.svg', 'utf8');
+const logoImg = (size) => `<img src="/images/logo.webp" alt="" width="${size}" height="${size}">`;
 
 const esc = (s) =>
   String(s ?? '')
@@ -105,7 +105,7 @@ function layout({ title, description, path, bodyClass = '', content }) {
   <header class="top">
     <div class="wrap top-row">
       <a class="brand" href="/" aria-label="${esc(SITE.titleCaseName)} home">
-        <span class="brand-logo" aria-hidden="true">${LOGO_SVG.replace('width="200" height="200"', 'width="38" height="38"')}</span>
+        <span class="brand-logo" aria-hidden="true">${logoImg(40)}</span>
         <span class="brand-text">
           <span class="brand-en">${esc(SITE.titleCaseName)}</span>
           <span class="brand-ne" lang="ne">${esc(SITE.nepaliName)}</span>
@@ -159,7 +159,7 @@ function layout({ title, description, path, bodyClass = '', content }) {
       <div class="foot-grid">
         <div>
           <div class="foot-brand">
-            <span class="brand-logo" aria-hidden="true">${LOGO_SVG.replace('width="200" height="200"', 'width="38" height="38"')}</span>
+            <span class="brand-logo" aria-hidden="true">${logoImg(40)}</span>
             <span class="brand-text">
               <span class="brand-en">${esc(SITE.titleCaseName)}</span>
               <span class="brand-ne" lang="ne">${esc(SITE.nepaliName)}</span>
@@ -237,7 +237,7 @@ function layout({ title, description, path, bodyClass = '', content }) {
   <dialog id="mobile-nav-drawer" class="drawer nav-drawer" aria-labelledby="mobile-nav-title">
     <div class="drawer-head">
       <a class="brand" href="/">
-        <span class="brand-logo" aria-hidden="true">${LOGO_SVG.replace('width="200" height="200"', 'width="38" height="38"')}</span>
+        <span class="brand-logo" aria-hidden="true">${logoImg(40)}</span>
         <span class="brand-text">
           <span class="brand-en" id="mobile-nav-title">${esc(SITE.titleCaseName)}</span>
           <span class="brand-ne" lang="ne">${esc(SITE.nepaliName)}</span>
@@ -359,7 +359,7 @@ const homeHtml = layout({
                   <span class="rx-head"><span class="rx-line rx-line--m"></span><span class="rx-line rx-line--s"></span></span>
                   <span class="rx-mark">℞</span>
                   <span class="rx-line"></span><span class="rx-line rx-line--m"></span><span class="rx-line"></span><span class="rx-line rx-line--s"></span>
-                  <span class="rx-seal">${LOGO_SVG.replace('width="200" height="200"', 'width="64" height="64"')}</span>
+                  <span class="rx-seal">${logoImg(64)}</span>
                 </div>
                 <div class="chat">
                   <p class="chat-head">${ic('i-wa')}<span>${esc(SITE.titleCaseName)}</span></p>

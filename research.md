@@ -34,4 +34,4 @@
 
 ## Media Sources
 - `images/hero-pharmacy-*.webp`, `images/about-care-*.webp`, and `images/prod-*.webp`: Cohesive clinical studio visuals generated for the demo storefront (`image-generator`) with zero third-party watermarks or text artifacts.
-- Brand circular emblem (`favicon.png`, `apple-touch-icon.png`, inline SVG logo): Recreated cleanly from Jaimini Pharmacy's circular Facebook profile seal in Deep Royal Blue (`#0047AB`) & Ink (`#172033`).
+- Brand logo (`images/logo.webp`, `favicon.png`, `apple-touch-icon.png`): the owner's real black-and-white seal, sent to Sandesh as `IMG_9900.PNG` on 2026-12-13, cut out as a circle (original kept in `images/raw/logo-real.png`). It replaces Antigravity's earlier redrawn SVG version.

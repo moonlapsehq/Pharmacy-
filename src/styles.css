@@ -75,7 +75,7 @@ p, figure { margin: 0; }
 .top-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 72px; }
 .brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; min-width: 44px; text-decoration: none; flex: none; }
 .brand-logo { width: 40px; height: 40px; flex: none; }
-.brand-logo svg { width: 100%; height: 100%; }
+.brand-logo img { width: 100%; height: 100%; }
 .brand-text { display: flex; flex-direction: column; line-height: 1.15; }
 .brand-en { font-weight: 700; font-size: 17px; font-stretch: 92%; letter-spacing: -0.02em; color: var(--ink); }
 .brand-ne { font-size: 12.5px; font-weight: 600; color: var(--blue); }
@@ -222,7 +222,7 @@ p, figure { margin: 0; }
 .rx-line--s { width: 55%; }
 .rx-line--m { width: 75%; }
 .rx-seal { position: absolute; right: 18px; bottom: 18px; width: 60px; height: 60px; transform: rotate(10deg); }
-.rx-seal svg { width: 100%; height: 100%; }
+.rx-seal img { width: 100%; height: 100%; }
 .chat { align-self: end; justify-self: end; width: min(78%, 280px); margin-bottom: 4%; border-radius: 16px; overflow: hidden; background: #ECE5DD; color: var(--ink); box-shadow: 0 24px 50px -20px rgb(0 0 0 / 0.75); }
 .chat-head { display: flex; align-items: center; gap: 8px; padding: 9px 12px; background: #075E54; color: #fff; font-size: 13.5px; font-weight: 600; }
 .chat-head .ic { width: 18px; height: 18px; }
@@ -730,3 +730,4 @@ dialog.modal::backdrop { background: rgb(23 32 51 / 0.55); }
   .mini-list img { width: 88px; height: 88px; }
   .mini-list li + li { margin-left: -36px; }
 }
+@media (min-width: 860px) { .rx-seal { top: 16px; bottom: auto; } }
