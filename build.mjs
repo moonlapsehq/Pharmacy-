@@ -2,7 +2,8 @@
 // Run: node build.mjs
 import { mkdirSync, writeFileSync, readFileSync, cpSync } from 'node:fs';
 import { SITE, DISCOUNT_CONFIG, CATEGORIES, PRODUCTS, SERVICES, FAQ, POLICIES } from './data.js';
-import { money, isItemDiscountEligible, whatsAppUrl } from './src/order.js';
+import { money, whatsAppUrl } from './src/order.js';
+import { productCard } from './src/card.js';
 
 const OUT = 'dist';
 const LOGO_SVG = readFileSync('images/logo.svg', 'utf8');
@@ -37,50 +38,9 @@ const SVG_SPRITE = `<svg xmlns="http://www.w3.org/2000/svg" style="display:none"
   <symbol id="i-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></symbol>
   <symbol id="i-chevron-l" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></symbol>
   <symbol id="i-chevron-r" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
   <symbol id="i-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11Z"/><circle cx="12" cy="10" r="2.5"/></symbol>
 </svg>`;
-
-function staticProductCard(p) {
-  const eligible = isItemDiscountEligible(p, DISCOUNT_CONFIG);
-  const memberPrice = eligible ? Math.round(p.price * (1 - DISCOUNT_CONFIG.rate)) : p.price;
-
-  let badge = '';
-  if (p.rxRequired) badge = '<span class="badge badge-rx prod-tag">Rx</span>';
-  else if (p.mrp && p.mrp > p.price) {
-    const pct = Math.round((1 - p.price / p.mrp) * 100);
-    badge = `<span class="badge badge-offer prod-tag">${pct}% OFF</span>`;
-  } else if (!eligible) {
-    badge = '<span class="badge badge-excluded prod-tag">Regulated</span>';
-  }
-
-  return `<article class="prod-card" data-sku="${esc(p.sku)}">
-    <a class="prod-img-wrap" href="/product/?sku=${encodeURIComponent(p.sku)}">
-      <img src="/images/${esc(p.image)}.webp" alt="${esc(p.name)}" width="600" height="600" loading="lazy">
-      ${badge}
-    </a>
-    <div class="prod-body">
-      <span class="prod-brand">${esc(p.brand)}</span>
-      <h3 class="prod-title"><a href="/product/?sku=${encodeURIComponent(p.sku)}">${esc(p.name)}</a></h3>
-      <p class="prod-pack">${esc(p.pack)}</p>
-      <div class="prod-price-row">
-        <span class="prod-price num">${money(p.price)}</span>
-        ${p.mrp ? `<span class="prod-mrp num">${money(p.mrp)}</span>` : ''}
-      </div>
-      <p class="prod-member ${eligible ? '' : 'prod-member--excl'}">
-        ${
-          eligible
-            ? `Member price: <span class="num">${money(memberPrice)}</span>`
-            : p.rxRequired
-            ? 'Prescription required'
-            : 'Standard price · Excluded'
-        }
-      </p>
-      <div class="card-action">
-        <button type="button" class="btn-add-cart" data-add-sku="${esc(p.sku)}">Add to Cart</button>
-      </div>
-    </div>
-  </article>`;
-}
 
 function layout({ title, description, path, bodyClass = '', content }) {
   const canonical = `${SITE.url}${path}`;
@@ -159,9 +119,7 @@ function layout({ title, description, path, bodyClass = '', content }) {
               return `<div class="nav-dropdown">
                 <a class="nav-link" href="/categories/" ${path === '/categories/' ? 'aria-current="page"' : ''}>Categories</a>
                 <div class="nav-menu">
-                  ${CATEGORIES.map(
-                    (c) => `<a href="/shop/?cat=${encodeURIComponent(c.slug)}"><span>${esc(c.name)}</span></a>`
-                  ).join('')}
+                  ${CATEGORIES.map((c) => `<a href="/shop/?cat=${encodeURIComponent(c.slug)}"><span>${esc(c.name)}</span></a>`).join('')}
                 </div>
               </div>`;
             }
@@ -171,6 +129,16 @@ function layout({ title, description, path, bodyClass = '', content }) {
       </nav>
 
       <div class="top-actions">
+        <div id="header-search-panel" class="search-wrap top-search" hidden>
+          <form id="header-search-form" class="search-form" action="/shop/" method="get" role="search">
+            <label for="header-search-input" class="sr-only">Search medicines, surgical supplies, or medical devices</label>
+            ${ic('i-search')}
+            <input id="header-search-input" class="search-input" name="q" type="search" placeholder="Search products" autocomplete="off">
+          </form>
+          <div id="header-search-results" class="search-results" hidden></div>
+        </div>
+        <button type="button" class="icon-btn icon-btn--sq search-toggle" data-toggle-search aria-label="Search products">${ic('i-search')}</button>
+        <a class="icon-btn icon-btn--sq icon-btn--rx" href="/prescription/" aria-label="Upload prescription" title="Upload prescription">${ic('i-upload')}</a>
         <a class="icon-btn hide-sm" href="/login/" data-auth-link>${ic('i-user')}<span>Sign In</span></a>
         <button type="button" class="icon-btn icon-btn--cart" data-open-cart aria-label="Open shopping cart">
           ${ic('i-bag')}
@@ -178,21 +146,6 @@ function layout({ title, description, path, bodyClass = '', content }) {
           <span class="cart-badge num" data-cart-count hidden>0</span>
         </button>
         <button type="button" class="icon-btn icon-btn--sq menu-btn" data-open-nav aria-label="Open navigation menu">${ic('i-menu')}</button>
-      </div>
-    </div>
-
-    <div id="header-search-panel" class="search-bar-panel">
-      <div class="wrap search-row">
-        <div class="search-wrap">
-          <form id="header-search-form" class="search-form" action="/shop/" method="get" role="search">
-            <label for="header-search-input" class="sr-only">Search medicines, surgical supplies, or medical devices</label>
-            ${ic('i-search')}
-            <input id="header-search-input" class="search-input" name="q" type="search" placeholder="Search products" autocomplete="off">
-            <button class="search-btn" type="submit">Search</button>
-          </form>
-          <div id="header-search-results" class="search-results" hidden></div>
-        </div>
-        <a class="search-rx" href="/prescription/">${ic('i-upload')}<span>Upload prescription</span></a>
       </div>
     </div>
   </header>
@@ -314,7 +267,8 @@ function layout({ title, description, path, bodyClass = '', content }) {
 // The hero is their shop signboard: royal blue with the Nepali name in large white letters,
 // next to the one offer they have posted themselves (the nebulizer, Facebook reel of 9 Dec).
 const OFFER = PRODUCTS.find((p) => p.sku === 'JP-DEV-001');
-const catCount = (slug) => PRODUCTS.filter((p) => p.category === slug).length;
+const SURGICAL = PRODUCTS.filter((p) => p.category === 'surgical-products').slice(0, 3);
+const MEMBER_PRICE = Math.round(OFFER.price * (1 - DISCOUNT_CONFIG.rate));
 const SHELVES = [
   ['featured', 'Featured', 'home-featured-grid', PRODUCTS.filter((p) => p.featured).slice(0, 8)],
   ['offers', 'On offer', 'home-offers-grid', PRODUCTS.filter((p) => p.specialOffer).slice(0, 4)],
@@ -335,17 +289,28 @@ const homeHtml = layout({
           <div class="slides" data-slides>
             <article class="slide slide--blue" role="group" aria-roledescription="slide" aria-label="1 of 4">
               <div class="slide-text">
-                <p class="slide-pill">Save ${money(OFFER.mrp - OFFER.price)}</p>
+                <p class="slide-pill">Offer on our counter</p>
                 <h2 class="slide-title">Portable nebulizer, now ${money(OFFER.price)}</h2>
-                <p class="slide-sub">Home-use machine with mask and accessories. MRP ${money(OFFER.mrp)}.</p>
+                <ul class="slide-list">
+                  <li>${ic('i-check')}For breathing treatment at home</li>
+                  <li>${ic('i-check')}Mask and accessories in the box</li>
+                  <li>${ic('i-check')}Order here, we confirm on WhatsApp</li>
+                </ul>
+                <div class="slide-price">
+                  <strong class="num">${money(OFFER.price)}</strong>
+                  <span><s class="num">MRP ${money(OFFER.mrp)}</s><b class="num">You save ${money(OFFER.mrp - OFFER.price)}</b></span>
+                </div>
                 <div class="slide-actions">
                   <button type="button" class="btn btn-white" data-add-sku="${esc(OFFER.sku)}">${ic('i-bag')}<span>Add to cart</span></button>
                   <a class="btn btn-ghost-light" href="/product/?sku=${encodeURIComponent(OFFER.sku)}">View details</a>
                 </div>
               </div>
               <div class="slide-art">
-                <img src="/images/${esc(OFFER.image)}.webp" alt="${esc(OFFER.name)}" width="600" height="600" fetchpriority="high">
-                <p class="price-tag"><span>Now</span><strong class="num">${money(OFFER.price)}</strong></p>
+                <figure class="stage">
+                  <img src="/images/${esc(OFFER.image)}.webp" alt="${esc(OFFER.name)}" width="600" height="600" fetchpriority="high">
+                  <figcaption><span>${esc(OFFER.name)}</span><span class="stage-cat">${esc(catName(OFFER.category))}</span></figcaption>
+                </figure>
+                <p class="price-tag"><span>Now</span><strong class="num">${money(OFFER.price)}</strong><s class="num">${money(OFFER.mrp)}</s></p>
               </div>
             </article>
 
@@ -353,16 +318,27 @@ const homeHtml = layout({
               <div class="slide-text">
                 <p class="slide-pill">Prescriptions</p>
                 <h2 class="slide-title">Send your prescription. We confirm on WhatsApp.</h2>
-                <p class="slide-sub">A photo or PDF is enough. Only our pharmacist sees it, and nothing is approved automatically.</p>
+                <ol class="slide-steps">
+                  <li><b>1</b>Upload a photo</li>
+                  <li><b>2</b>Pharmacist checks it</li>
+                  <li><b>3</b>We confirm on WhatsApp</li>
+                </ol>
+                <p class="slide-note">JPG, PNG or PDF, up to 10 MB. Private: only our pharmacist sees it.</p>
                 <div class="slide-actions">
                   <a class="btn btn-white" href="/prescription/">${ic('i-upload')}<span>Upload prescription</span></a>
+                  <a class="btn btn-ghost-light" href="/faq/">How it works</a>
                 </div>
               </div>
               <div class="slide-art slide-art--rx" aria-hidden="true">
                 <div class="rx-paper">
+                  <span class="rx-head"><span class="rx-line rx-line--m"></span><span class="rx-line rx-line--s"></span></span>
                   <span class="rx-mark">℞</span>
-                  <span class="rx-line"></span><span class="rx-line rx-line--s"></span><span class="rx-line"></span><span class="rx-line rx-line--m"></span>
+                  <span class="rx-line"></span><span class="rx-line rx-line--m"></span><span class="rx-line"></span><span class="rx-line rx-line--s"></span>
                   <span class="rx-seal">${LOGO_SVG.replace('width="200" height="200"', 'width="64" height="64"')}</span>
+                </div>
+                <div class="chat">
+                  <p class="chat-head">${ic('i-wa')}<span>${esc(SITE.titleCaseName)}</span></p>
+                  <p class="chat-bubble">Namaste! We have your prescription. Our pharmacist is checking it and will send the price here.<span>✓✓</span></p>
                 </div>
               </div>
             </article>
@@ -371,13 +347,21 @@ const homeHtml = layout({
               <div class="slide-text">
                 <p class="slide-pill">Surgical products</p>
                 <h2 class="slide-title">Surgical supplies, online or at the counter</h2>
-                <p class="slide-sub">Sterile gauze, crepe bandages, nitrile gloves and dressings, from our counter in Birauta.</p>
+                <p class="slide-sub">Bandages, gauze, gloves and dressings from our counter in Birauta, Pokhara-17.</p>
                 <div class="slide-actions">
                   <a class="btn btn-primary" href="/shop/?cat=surgical-products">Shop surgical products</a>
                 </div>
               </div>
-              <div class="slide-art">
-                <img src="/images/prod-surgical.webp" alt="Crepe bandages, gauze and gloves" width="600" height="600" loading="lazy">
+              <div class="slide-art slide-art--list">
+                <ul class="mini-list">
+                  ${SURGICAL.map(
+                    (p) => `<li><a href="/product/?sku=${encodeURIComponent(p.sku)}">
+                      <img src="/images/${esc(p.image)}.webp" alt="" width="600" height="600" loading="lazy">
+                      <span><b>${esc(p.name)}</b><small>${esc(p.pack)}</small></span>
+                      ${ic('i-chevron-r')}
+                    </a></li>`
+                  ).join('')}
+                </ul>
               </div>
             </article>
 
@@ -385,13 +369,25 @@ const homeHtml = layout({
               <div class="slide-text">
                 <p class="slide-pill" lang="ne">${esc(SITE.taglineNe)}</p>
                 <h2 class="slide-title">Members save 5% on eligible items</h2>
-                <p class="slide-sub">Make a free account and the discount comes off by itself. Proposed rate, waiting for the owner's approval. Prescription items and infant formula are not included.</p>
+                <ul class="slide-list">
+                  <li>${ic('i-check')}Free to join</li>
+                  <li>${ic('i-check')}Discount comes off by itself in the cart</li>
+                  <li>${ic('i-check')}Not on prescription items or infant formula</li>
+                </ul>
                 <div class="slide-actions">
                   <a class="btn btn-white" href="/register/">Create a free account</a>
                   <button type="button" class="btn btn-ghost-light" data-toggle-demo-member>Preview 5% Off</button>
                 </div>
               </div>
-              <div class="slide-art slide-art--pct" aria-hidden="true"><span>5%</span></div>
+              <div class="slide-art" aria-hidden="true">
+                <div class="receipt">
+                  <p class="receipt-title">Example bill</p>
+                  <p class="receipt-row"><span>${esc(OFFER.name)}</span><span class="num">${money(OFFER.price)}</span></p>
+                  <p class="receipt-row receipt-off"><span>Member 5%</span><span class="num">− ${money(OFFER.price - MEMBER_PRICE)}</span></p>
+                  <p class="receipt-row receipt-total"><span>You pay</span><span class="num">${money(MEMBER_PRICE)}</span></p>
+                  <p class="receipt-foot">Proposed rate, waiting for the owner's approval.</p>
+                </div>
+              </div>
             </article>
           </div>
 
@@ -440,7 +436,7 @@ const homeHtml = layout({
         </div>
         ${SHELVES.map(
           ([key, , id, list], i) => `<div role="tabpanel" id="panel-${key}" aria-labelledby="tab-${key}" ${i === 0 ? '' : 'hidden'}>
-            <div id="${id}" class="prod-grid">${list.map(staticProductCard).join('')}</div>
+            <div id="${id}" class="prod-grid">${list.map((p) => productCard(p)).join('')}</div>
           </div>`
         ).join('')}
       </div>
@@ -548,7 +544,7 @@ const shopHtml = layout({
           <span id="shop-count" style="font-size:13.5px;font-weight:700;color:var(--muted);"></span>
         </div>
         <div id="shop-grid" class="prod-grid">
-          ${PRODUCTS.map(staticProductCard).join('')}
+          ${PRODUCTS.map((p) => productCard(p)).join('')}
         </div>
       </div>
     </section>

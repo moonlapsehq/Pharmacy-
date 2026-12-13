@@ -9,6 +9,7 @@ import {
   whatsAppUrl,
 } from './order.js';
 import { validateRxFile, formatBytes } from './rx.js';
+import { productCard } from './card.js';
 
 const STORAGE = {
   cart: 'jp_cart_v1',
@@ -115,57 +116,9 @@ function catName(slug) {
   return CATEGORIES.find((c) => c.slug === slug)?.name || slug;
 }
 
-// --- Authentic Pharmacy E-Commerce Product Card ---
 export function renderProductCard(p, memberActive = isMember(), cartMap = null) {
   const map = cartMap || new Map(getCart().map((i) => [i.sku, i.qty]));
-  const inCartQty = map.get(p.sku) || 0;
-  const eligible = isItemDiscountEligible(p, DISCOUNT_CONFIG);
-  const memberPrice = eligible ? Math.round(p.price * (1 - DISCOUNT_CONFIG.rate)) : p.price;
-
-  let badge = '';
-  if (p.rxRequired) {
-    badge = '<span class="badge badge-rx prod-tag">Rx</span>';
-  } else if (p.mrp && p.mrp > p.price) {
-    const pct = Math.round((1 - p.price / p.mrp) * 100);
-    badge = `<span class="badge badge-offer prod-tag">${pct}% OFF</span>`;
-  } else if (!eligible) {
-    badge = '<span class="badge badge-excluded prod-tag">Regulated</span>';
-  }
-
-  const memberLine = !eligible
-    ? `<p class="prod-member prod-member--excl">${
-        p.rxRequired ? 'Prescription required' : 'Standard price · Excluded'
-      }</p>`
-    : memberActive
-    ? `<p class="prod-member">Member 5% applied (MRP ${money(p.price)})</p>`
-    : `<p class="prod-member">Member price: <span class="num">${money(memberPrice)}</span></p>`;
-
-  const actionHtml =
-    inCartQty > 0
-      ? `<div class="card-action"><div class="card-stepper" aria-label="Quantity in cart for ${esc(p.name)}">
-          <button type="button" data-cart-step="-1" data-sku="${esc(p.sku)}" aria-label="Decrease ${esc(p.name)}">−</button>
-          <span class="num">${inCartQty} in cart</span>
-          <button type="button" data-cart-step="1" data-sku="${esc(p.sku)}" aria-label="Increase ${esc(p.name)}">+</button>
-        </div></div>`
-      : `<div class="card-action"><button type="button" class="btn-add-cart" data-add-sku="${esc(p.sku)}">Add to Cart</button></div>`;
-
-  return `<article class="prod-card" data-sku="${esc(p.sku)}">
-    <a class="prod-img-wrap" href="/product/?sku=${encodeURIComponent(p.sku)}">
-      <img src="/images/${esc(p.image)}.webp" alt="${esc(p.name)}" width="600" height="600" loading="lazy">
-      ${badge}
-    </a>
-    <div class="prod-body">
-      <span class="prod-brand">${esc(p.brand)}</span>
-      <h3 class="prod-title"><a href="/product/?sku=${encodeURIComponent(p.sku)}">${esc(p.name)}</a></h3>
-      <p class="prod-pack">${esc(p.pack)}</p>
-      <div class="prod-price-row">
-        <span class="prod-price num">${money(memberActive && eligible ? memberPrice : p.price)}</span>
-        ${p.mrp ? `<span class="prod-mrp num">${money(p.mrp)}</span>` : ''}
-      </div>
-      ${memberLine}
-      ${actionHtml}
-    </div>
-  </article>`;
+  return productCard(p, { memberActive, qty: map.get(p.sku) || 0 });
 }
 
 // --- Homepage Shelves Live Sync ---
