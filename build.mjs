@@ -214,7 +214,7 @@ function layout({ title, description, path, bodyClass = '', content }) {
         <span class="foot-bottom-r">
           <a href="${SITE.facebook}" target="_blank" rel="noopener">Facebook</a>
           <a href="${SITE.instagram}" target="_blank" rel="noopener">Instagram</a>
-          <span class="credit">Sample homepage by <a href="https://www.moonlapse.tech/" target="_blank" rel="noopener">Moonlapse</a></span>
+          <span class="credit">Website by <a href="https://www.moonlapse.tech/" target="_blank" rel="noopener">Moonlapse</a></span>
         </span>
       </div>
     </div>
@@ -401,7 +401,7 @@ const homeHtml = layout({
                 </ul>
                 <div class="slide-actions">
                   <a class="btn btn-white" href="/register/">Create a free account</a>
-                  <button type="button" class="btn btn-ghost-light" data-toggle-demo-member>Preview 5% Off</button>
+                  <a class="btn btn-ghost-light" href="/login/">Sign in</a>
                 </div>
               </div>
               <div class="slide-art" aria-hidden="true">
@@ -701,22 +701,35 @@ const loginHtml = layout({
         <div class="rx-box">
           <form id="login-form" class="form-grid" novalidate>
             <h2 style="margin:0;font-size:22px;">Sign In to Your Account</h2>
-            <div class="field"><label for="login-id">Mobile Number or Email *</label><input id="login-id" required placeholder="98XXXXXXXX or email"></div>
-            <div class="field"><label for="login-pw">Password *</label><input id="login-pw" type="password" required placeholder="Enter your password"></div>
+            <div class="field"><label for="login-id">Mobile Number or Email *</label><input id="login-id" required autocomplete="username" placeholder="98XXXXXXXX or email"></div>
+            <div class="field"><label for="login-pw">Password *</label><input id="login-pw" type="password" required autocomplete="current-password" placeholder="Enter your password"></div>
             <div id="login-msg" hidden></div>
             <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
               <button type="submit" class="btn btn-primary">Log In</button>
-              <button type="button" class="btn btn-line" id="forgot-btn">Forgot Password?</button>
-              <button type="button" class="btn btn-line" data-toggle-demo-member>Preview 5% Off</button>
-            </div>
-            <div id="forgot-panel" class="alert alert-info" hidden>
-              <strong>Password Reset</strong><br>
-              Enter your registered mobile number or email above and click below to request reset instructions.
-              <div style="margin-top:10px;"><button type="button" class="btn btn-primary btn-sm" id="reset-pw-btn">Send Reset Link / OTP</button></div>
-              <p id="reset-msg" style="margin:8px 0 0;font-weight:600;color:var(--wa);" hidden></p>
+              <button type="button" class="btn btn-line" id="forgot-btn" aria-expanded="false" aria-controls="forgot-panel">Forgot Password?</button>
             </div>
             <p style="margin:6px 0 0;font-size:14px;color:var(--muted);">Prefer to shop without an account? <a href="/shop/" style="display:inline-flex;align-items:center;min-height:44px;color:var(--blue);font-weight:700;">Continue as Guest →</a></p>
           </form>
+          <div id="forgot-panel" class="form-grid" style="margin-top:20px;padding-top:20px;border-top:1px solid var(--ice);" hidden>
+            <h2 style="margin:0;font-size:20px;">Reset Your Password</h2>
+            <form id="reset-request-form" class="form-grid" novalidate>
+              <div class="field"><label for="reset-id">Registered Mobile Number or Email *</label><input id="reset-id" required autocomplete="username" placeholder="98XXXXXXXX or email"></div>
+              <button type="submit" class="btn btn-primary">Send Reset Code</button>
+            </form>
+            <form id="reset-confirm-form" class="form-grid" novalidate hidden>
+              <p id="reset-sent-to" style="margin:0;font-size:14px;color:var(--muted);"></p>
+              <div class="field"><label for="reset-code">6-digit Code *</label><input id="reset-code" required inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}"></div>
+              <div class="form-row-2">
+                <div class="field"><label for="reset-pw">New Password *</label><input id="reset-pw" type="password" required minlength="6" autocomplete="new-password" placeholder="Min 6 characters"></div>
+                <div class="field"><label for="reset-pw2">Confirm New Password *</label><input id="reset-pw2" type="password" required minlength="6" autocomplete="new-password"></div>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:10px;">
+                <button type="submit" class="btn btn-primary">Set New Password</button>
+                <button type="button" class="btn btn-line" id="reset-resend">Send the code again</button>
+              </div>
+            </form>
+            <div id="reset-msg" role="status" hidden></div>
+          </div>
         </div>
 
         <div class="panel-blue">
@@ -760,9 +773,10 @@ const registerHtml = layout({
               <div class="field"><label for="reg-email">Email Address (Optional)</label><input id="reg-email" type="email" autocomplete="email" placeholder="name@example.com"></div>
             </div>
             <div class="form-row-2">
-              <div class="field"><label for="reg-pw">Password *</label><input id="reg-pw" type="password" required minlength="6" placeholder="Min 6 characters"></div>
-              <div class="field"><label for="reg-pw2">Confirm Password *</label><input id="reg-pw2" type="password" required minlength="6" placeholder="Re-enter password"></div>
+              <div class="field"><label for="reg-pw">Password *</label><input id="reg-pw" type="password" required minlength="6" autocomplete="new-password" placeholder="Min 6 characters"></div>
+              <div class="field"><label for="reg-pw2">Confirm Password *</label><input id="reg-pw2" type="password" required minlength="6" autocomplete="new-password" placeholder="Re-enter password"></div>
             </div>
+            <label style="display:flex;gap:10px;align-items:flex-start;font-size:14px;"><input id="reg-terms" type="checkbox" required style="margin-top:3px;width:18px;height:18px;flex:none;"><span>I agree to the <a href="/terms/" style="color:var(--blue);font-weight:600;">Terms &amp; Conditions</a> and <a href="/privacy-policy/" style="color:var(--blue);font-weight:600;">Privacy Policy</a>.</span></label>
             <div id="reg-msg" hidden></div>
             <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
               <button type="submit" class="btn btn-primary">Register &amp; Activate Account</button>

@@ -21,7 +21,7 @@ export const SITE = {
   industryReg: '२९९०१/०८२/०८३',
   contactPerson: 'Prakash Thapa',
   contactPersonNe: 'प्रकाश थापा',
-  url: 'https://jaiminipharmacy.com',
+  url: 'https://jaimini-pharmacy.vercel.app', // ponytail: switch to the real domain once it points here
   facebook: 'https://www.facebook.com/jaiminipharmacy/',
   instagram: 'https://www.instagram.com/jaiminipharmacy',
   mapsUrl: 'https://www.google.com/maps/search/?api=1&query=Jaimini+Pharmacy+Birauta+Pokhara+17+Nepal',

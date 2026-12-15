@@ -90,24 +90,6 @@ function removeFromCart(sku) {
   saveCart(getCart().filter((i) => i.sku !== sku));
 }
 
-function toggleDemoMember(forceState = null) {
-  const auth = getAuth();
-  const nextLogged = forceState === null ? !auth.loggedIn : Boolean(forceState);
-  if (nextLogged) {
-    const demoUser = auth.user || {
-      name: 'Sita Gurung',
-      mobile: '9846012345',
-      email: 'sita.birauta@example.com',
-      address: 'Birauta Chowk, Pokhara-17, Kaski',
-    };
-    setAuth({ ...auth, loggedIn: true, user: demoUser });
-    announce('Member 5% discount active on eligible items.');
-  } else {
-    setAuth({ ...auth, loggedIn: false });
-    announce('Switched to Guest pricing.');
-  }
-}
-
 function announce(text) {
   const live = document.getElementById('jp-live-region');
   if (live) live.textContent = text;
@@ -271,11 +253,9 @@ function renderDrawer() {
       <span>${
         memberActive
           ? '<strong>Member 5% Discount Active</strong> on eligible items.'
-          : '<strong>Guest Pricing:</strong> Log in or preview 5% Member discount.'
+          : '<strong>Guest Pricing:</strong> Sign in for the 5% member discount.'
       }</span>
-      <button type="button" class="btn btn-line btn-sm" data-toggle-demo-member>${
-        memberActive ? 'Switch to Guest' : 'Preview 5% Off'
-      }</button>
+      ${memberActive ? '' : '<a class="btn btn-line btn-sm" href="/login/">Sign In</a>'}
     </div>
     ${totals.lines
       .map(
@@ -346,17 +326,6 @@ function syncGlobalUI() {
       el.classList.remove('icon-btn--member');
       el.innerHTML = `${ic('i-user')}<span>Sign In</span>`;
     }
-  });
-
-  document.querySelectorAll('[data-demo-member-badge]').forEach((el) => {
-    el.textContent = memberActive
-      ? `Member Active (${auth.user.name}) — 5% Off Applied`
-      : 'Guest Pricing Active';
-  });
-
-  document.querySelectorAll('[data-toggle-demo-member]').forEach((btn) => {
-    if (btn.closest('#cart-drawer-foot, #cart-drawer-body, #co-member-banner')) return;
-    btn.textContent = memberActive ? 'Member Active (Switch to Guest)' : 'Preview 5% Off';
   });
 
   renderDrawer();
@@ -612,9 +581,9 @@ function renderCartPage() {
         ${
           !memberActive
             ? `<div class="alert alert-info" style="margin-top:16px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
-                <div><strong>JOIN JAIMINI PHARMACY &amp; ENJOY EXTRA DISCOUNTS!</strong><br>Create a free account or preview Member Login for 5% off eligible items.</div>
+                <div><strong>JOIN JAIMINI PHARMACY &amp; ENJOY EXTRA DISCOUNTS!</strong><br>Create a free account or sign in for 5% off eligible items.</div>
                 <div style="display:flex;flex-wrap:wrap;gap:8px;">
-                  <button type="button" class="btn btn-primary btn-sm" data-toggle-demo-member>Preview 5% Off</button>
+                  <a class="btn btn-primary btn-sm" href="/login/">Sign In</a>
                   <a class="btn btn-line btn-sm" href="/register/">Register Free</a>
                 </div>
               </div>`
@@ -673,7 +642,7 @@ function renderCheckoutPage() {
 
           <div class="alert ${memberActive ? 'alert-ok' : 'alert-info'}" id="co-member-banner" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
             <span id="co-member-text"></span>
-            <button type="button" class="btn btn-line btn-sm" data-toggle-demo-member>${memberActive ? 'Switch to Guest' : 'Preview 5% Off'}</button>
+            ${memberActive ? '' : '<a class="btn btn-line btn-sm" href="/login/">Sign In</a>'}
           </div>
 
           <div class="form-row-2">
@@ -852,7 +821,7 @@ function refreshCheckoutSummary() {
     memberBanner.className = `alert ${memberActive ? 'alert-ok' : 'alert-info'}`;
     memberText.innerHTML = memberActive
       ? '<strong>Member Discount (5%) Active</strong> on eligible products.'
-      : '<strong>Guest Checkout:</strong> Standard pricing applied. Log in or toggle preview for 5% off eligible items.';
+      : '<strong>Guest Checkout:</strong> Standard pricing applied. Sign in for 5% off eligible items.';
   }
 
   totalsBox.innerHTML = `
@@ -973,16 +942,46 @@ function renderAuthPages() {
       window.location.href = '/account/';
     });
 
-    document.getElementById('forgot-btn')?.addEventListener('click', () => {
-      const box = document.getElementById('forgot-panel');
-      if (box) box.hidden = !box.hidden;
+    const forgotBtn = document.getElementById('forgot-btn');
+    const forgotPanel = document.getElementById('forgot-panel');
+    forgotBtn?.addEventListener('click', () => {
+      forgotPanel.hidden = !forgotPanel.hidden;
+      forgotBtn.setAttribute('aria-expanded', String(!forgotPanel.hidden));
+      if (!forgotPanel.hidden) document.getElementById('reset-id').focus();
     });
-    document.getElementById('reset-pw-btn')?.addEventListener('click', () => {
-      const box = document.getElementById('reset-msg');
-      if (box) {
-        box.textContent = 'In production, a secure OTP/reset link is sent to your registered mobile or email.';
-        box.hidden = false;
-      }
+    // Backend hook: send the code in requestReset, check it and save the password in confirmReset.
+    const resetReq = document.getElementById('reset-request-form');
+    const resetConf = document.getElementById('reset-confirm-form');
+    const resetMsg = document.getElementById('reset-msg');
+    const showReset = (kind, text) => {
+      resetMsg.className = `alert ${kind}`;
+      resetMsg.textContent = text;
+      resetMsg.hidden = false;
+    };
+    const requestReset = () => {
+      const id = document.getElementById('reset-id').value.trim();
+      if (!id) return showReset('alert-err', 'Enter your registered mobile number or email.');
+      resetReq.hidden = true;
+      resetConf.hidden = false;
+      document.getElementById('reset-sent-to').textContent = `We sent a 6-digit code to ${id}.`;
+      resetMsg.hidden = true;
+      document.getElementById('reset-code').focus();
+    };
+    resetReq?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      requestReset();
+    });
+    document.getElementById('reset-resend')?.addEventListener('click', requestReset);
+    resetConf?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const code = document.getElementById('reset-code').value.trim();
+      const pw = document.getElementById('reset-pw').value;
+      if (!/^[0-9]{6}$/.test(code)) return showReset('alert-err', 'Enter the 6-digit code.');
+      if (pw.length < 6 || pw !== document.getElementById('reset-pw2').value)
+        return showReset('alert-err', 'Passwords must match and be at least 6 characters.');
+      resetConf.hidden = true;
+      showReset('alert-ok', 'Your password is changed. Sign in with your new password.');
+      document.getElementById('login-pw').focus();
     });
   }
 
@@ -997,6 +996,12 @@ function renderAuthPages() {
       const email = regForm.querySelector('#reg-email').value.trim();
       const pw = regForm.querySelector('#reg-pw').value;
       const pw2 = regForm.querySelector('#reg-pw2').value;
+      if (!document.getElementById('reg-terms').checked) {
+        msg.className = 'alert alert-err';
+        msg.textContent = 'Please agree to the Terms & Conditions and Privacy Policy.';
+        msg.hidden = false;
+        return;
+      }
       if (!name || mobile.length < 7 || pw.length < 6 || pw !== pw2) {
         msg.className = 'alert alert-err';
         msg.textContent = 'Please check Full Name, valid Mobile Number, and matching passwords (min 6 characters).';
@@ -1017,10 +1022,9 @@ function renderAuthPages() {
     if (!auth.loggedIn || !auth.user) {
       accRoot.innerHTML = `<div class="policy-card" style="max-width:620px;margin-inline:auto;text-align:center;">
         <h2 style="margin-top:0;">You are currently browsing as a Guest</h2>
-        <p style="color:var(--muted);margin-bottom:18px;">Sign in, create a free account, or activate Member Preview to inspect your profile, order history, and 5% Member Discount.</p>
+        <p style="color:var(--muted);margin-bottom:18px;">Sign in or create a free account to see your profile, order history and 5% Member Discount.</p>
         <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:10px;">
-          <button type="button" class="btn btn-primary" data-toggle-demo-member>Preview Member Account</button>
-          <a class="btn btn-line" href="/login/">Customer Login</a>
+          <a class="btn btn-primary" href="/login/">Customer Login</a>
           <a class="btn btn-line" href="/register/">Register Free</a>
         </div>
       </div>`;
@@ -1053,6 +1057,19 @@ function renderAuthPages() {
                 <button type="submit" class="btn btn-primary btn-sm">Save Profile</button>
                 <span id="acc-saved" style="font-size:13px;color:var(--wa);font-weight:600;" hidden>Profile saved.</span>
               </div>
+            </form>
+          </div>
+
+          <div class="policy-card">
+            <h2 style="margin-top:0;">Change Password</h2>
+            <form id="acc-pw-form" class="form-grid" novalidate>
+              <div class="field"><label for="acc-pw-old">Current Password</label><input id="acc-pw-old" type="password" required autocomplete="current-password"></div>
+              <div class="form-row-2">
+                <div class="field"><label for="acc-pw-new">New Password</label><input id="acc-pw-new" type="password" required minlength="6" autocomplete="new-password" placeholder="Min 6 characters"></div>
+                <div class="field"><label for="acc-pw-new2">Confirm New Password</label><input id="acc-pw-new2" type="password" required minlength="6" autocomplete="new-password"></div>
+              </div>
+              <div id="acc-pw-msg" role="status" hidden></div>
+              <div><button type="submit" class="btn btn-primary btn-sm">Update Password</button></div>
             </form>
           </div>
 
@@ -1125,6 +1142,19 @@ function renderAuthPages() {
       setAuth({ ...auth, user: updated });
       const saved = document.getElementById('acc-saved');
       if (saved) saved.hidden = false;
+    });
+
+    // Backend hook: check the current password and save the new one here.
+    document.getElementById('acc-pw-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const box = document.getElementById('acc-pw-msg');
+      const oldPw = document.getElementById('acc-pw-old').value;
+      const pw = document.getElementById('acc-pw-new').value;
+      const ok = oldPw && pw.length >= 6 && pw === document.getElementById('acc-pw-new2').value;
+      box.className = `alert ${ok ? 'alert-ok' : 'alert-err'}`;
+      box.textContent = ok ? 'Password updated.' : 'Enter your current password, and a new one of at least 6 characters typed twice.';
+      box.hidden = false;
+      if (ok) e.target.reset();
     });
 
     accRoot.querySelectorAll('[data-view-order]').forEach((btn) => {
@@ -1331,11 +1361,6 @@ function initGlobalEvents() {
         searchPanel.hidden = !searchPanel.hidden;
         if (!searchPanel.hidden) document.getElementById('header-search-input')?.focus();
       }
-      return;
-    }
-
-    if (e.target.closest('[data-toggle-demo-member]')) {
-      toggleDemoMember();
       return;
     }
 
