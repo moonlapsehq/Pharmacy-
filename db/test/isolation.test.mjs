@@ -1,0 +1,93 @@
+// Proves the app role is locked inside schema `jaimini`, and Supabase's public roles can't get in.
+// Run: npm test (inside db/). Needs DATABASE_URL (app role) and DATABASE_ADMIN_URL in ../.env.
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import postgres from 'postgres';
+
+const app = postgres(process.env.DATABASE_URL, { max: 1, prepare: false, onnotice: () => {} });
+const admin = postgres(process.env.DATABASE_ADMIN_URL, { max: 1, onnotice: () => {} });
+after(() => Promise.all([app.end(), admin.end()]));
+
+const denied = (p) => assert.rejects(p, (e) => e.code === '42501', 'expected permission denied');
+
+test('app connects as jaimini_app with search_path jaimini', async () => {
+  const [r] = await app`select current_user as u, current_setting('search_path') as p`;
+  assert.equal(r.u, 'jaimini_app');
+  assert.equal(r.p, 'jaimini');
+});
+
+test('app cannot read other schemas', async () => {
+  await denied(app`select 1 from auth.users limit 1`);
+  await denied(app`select 1 from storage.objects limit 1`);
+  await denied(app`select 1 from storage.buckets limit 1`);
+  await denied(app`select 1 from vault.secrets limit 1`);
+});
+
+test('app cannot change structure or escalate', async () => {
+  await denied(app`create table jaimini.x (id int)`);
+  await denied(app`create schema x`);
+  await denied(app`create role x`);
+  await denied(app`select 1 from jaimini.schema_migrations`);
+});
+
+test('app can read the audit log but never write or erase it', async () => {
+  await app`select count(*) from jaimini.audit_log`;
+  await denied(app`insert into jaimini.audit_log (action) values ('fake')`);
+  await denied(app`update jaimini.audit_log set action = 'x'`);
+  await denied(app`delete from jaimini.audit_log`);
+  await denied(app`truncate jaimini.audit_log`);
+});
+
+test('app can write events through log_event only', async () => {
+  await app.begin(async (tx) => {
+    await tx`select set_config('jaimini.actor_id', 'test-user', true)`;
+    await tx`select jaimini.log_event('test.event', null, null, '{"ok":true}')`;
+    const [r] = await tx`select actor_id, action from jaimini.audit_log order by id desc limit 1`;
+    assert.deepEqual({ ...r }, { actor_id: 'test-user', action: 'test.event' });
+  });
+  await admin`delete from jaimini.audit_log where action = 'test.event'`;
+});
+
+test('Supabase public roles have no rights on the schema', async () => {
+  for (const role of ['anon', 'authenticated', 'service_role']) {
+    const [r] = await admin`select has_schema_privilege(${role}, 'jaimini', 'usage') as usage,
+      has_table_privilege(${role}, 'jaimini.audit_log', 'select') as sel,
+      has_function_privilege(${role}, 'jaimini.log_event(text,text,text,jsonb)', 'execute') as exec`;
+    assert.deepEqual({ ...r }, { usage: false, sel: false, exec: false }, role);
+  }
+});
+
+test('every table has row level security on', async () => {
+  const rows = await admin`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'jaimini' and c.relkind = 'r' and not c.relrowsecurity`;
+  assert.deepEqual(rows.map((r) => r.relname), []);
+});
+
+test('audit trigger records who changed what', async () => {
+  await admin.begin(async (tx) => {
+    await tx`create table jaimini.audit_probe (id text primary key, v int)`;
+    await tx`select jaimini.audit('jaimini.audit_probe')`;
+    await tx`select set_config('jaimini.actor_id', 'owner-1', true)`;
+    await tx`insert into jaimini.audit_probe values ('p1', 1)`;
+    await tx`update jaimini.audit_probe set v = 2`;
+    const rows = await tx`select action, row_id, actor_id, before->>'v' as b, after->>'v' as a
+      from jaimini.audit_log where table_name = 'audit_probe' order by id`;
+    assert.deepEqual(rows.map((r) => ({ ...r })), [
+      { action: 'INSERT', row_id: 'p1', actor_id: 'owner-1', b: null, a: '1' },
+      { action: 'UPDATE', row_id: 'p1', actor_id: 'owner-1', b: '1', a: '2' },
+    ]);
+    await tx`select 1/0`; // roll the whole probe back
+  }).catch((e) => { if (e.code !== '22012') throw e; });
+});
+
+test('storage buckets exist with their limits', async () => {
+  const rows = await admin`select id, public, file_size_limit::bigint as size, allowed_mime_types as types
+    from storage.buckets where id like 'jaimini-%' order by id`;
+  assert.deepEqual(rows.map((r) => ({ ...r, size: Number(r.size) })), [
+    { id: 'jaimini-incoming', public: false, size: 52428800, types: ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'] },
+    { id: 'jaimini-products', public: true, size: 5242880, types: ['image/webp'] },
+    { id: 'jaimini-rx', public: false, size: 52428800, types: ['image/webp', 'application/pdf'] },
+  ]);
+  const [p] = await admin`select count(*)::int as n from pg_policies where schemaname = 'storage' and (qual like '%jaimini-%' or with_check like '%jaimini-%')`;
+  assert.equal(p.n, 0, 'no storage policies should open jaimini buckets to browsers');
+});

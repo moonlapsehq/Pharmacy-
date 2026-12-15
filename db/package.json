@@ -1,0 +1,12 @@
+{
+  "name": "jaimini-db",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "migrate": "node --env-file=../.env migrate.mjs",
+    "test": "node --env-file=../.env --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "postgres": "4.3.0"
+  }
+}
