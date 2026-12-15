@@ -8,7 +8,7 @@ export default function NoAccessPage() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-xl">No dashboard access</CardTitle>
+        <CardTitle className="display text-[26px]">No dashboard access</CardTitle>
         <CardDescription>This account can&apos;t use the pharmacy dashboard. If you work at the pharmacy, ask the owner to check your access.</CardDescription>
       </CardHeader>
       <CardContent>

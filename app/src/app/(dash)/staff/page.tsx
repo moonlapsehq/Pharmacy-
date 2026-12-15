@@ -9,10 +9,10 @@ export default async function StaffPage() {
   const me = await requireStaff('staff.manage');
   const staff = await listStaff();
   return (
-    <div className="grid max-w-5xl gap-6">
+    <div className="grid gap-6">
       <header>
-        <h1 className="text-2xl font-semibold">Staff</h1>
-        <p className="text-sm text-slate-600">
+        <h1 className="display text-[26px] sm:text-[30px]">Staff</h1>
+        <p className="mt-1.5 text-sm text-muted-foreground">
           Add people who work at the pharmacy. Each one gets a one-time link to set their password.
         </p>
       </header>

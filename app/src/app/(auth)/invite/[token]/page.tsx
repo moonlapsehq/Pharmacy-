@@ -13,7 +13,7 @@ export default async function InvitePage({ params }: PageProps<'/invite/[token]'
     return (
       <Card>
         <CardHeader>
-          <CardTitle className="text-xl">This link doesn&apos;t work</CardTitle>
+          <CardTitle className="display text-[26px]">This link doesn&apos;t work</CardTitle>
           <CardDescription>It was already used, has expired (links last 48 hours), or was replaced by a newer one. Ask the owner for a new link.</CardDescription>
         </CardHeader>
       </Card>
@@ -22,7 +22,7 @@ export default async function InvitePage({ params }: PageProps<'/invite/[token]'
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-xl">Welcome, {invite.name}</CardTitle>
+        <CardTitle className="display text-[26px]">Welcome, {invite.name}</CardTitle>
         <CardDescription>
           Set a password for {invite.email} ({ROLE_LABEL[invite.role as StaffRole]}). Use at least 12 characters; a short sentence is easy to remember.
         </CardDescription>

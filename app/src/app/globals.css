@@ -2,30 +2,87 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-@custom-variant dark (&:is(.dark *));
+/* ---------------------------------------------------------------------------
+   Design tokens, after the Gantabya dashboard: Paper (white cards) on Mist (blue-grey
+   ground), structure from borders, not shadows. The pharmacy's cobalt is the action
+   colour; crimson is identity only (the open page's notch, the day stamp), never a
+   button, so it is never mistaken for "danger".
+   --------------------------------------------------------------------------- */
+:root {
+  color-scheme: light;
+  --background: #eef1f5; /* Mist */
+  --foreground: #17203a; /* Ink */
+  --card: #ffffff; /* Paper */
+  --card-foreground: #17203a;
+  --popover: #ffffff;
+  --popover-foreground: #17203a;
+  --primary: #0047ab;
+  --primary-foreground: #ffffff;
+  --brand-hover: #003a8c;
+  --secondary: #f5f7fa;
+  --secondary-foreground: #17203a;
+  --muted: #f5f7fa;
+  --muted-foreground: #5e6a80;
+  --accent: #f5f7fa;
+  --accent-foreground: #17203a;
+  --destructive: #c62828;
+  --border: #dde2ea;
+  --border-strong: #c4ccd8;
+  --input: #dde2ea;
+  --ring: #0047ab;
+  --radius: 0.5rem;
+
+  --surface-raised: #f5f7fa;
+  --ink-2: #3d4863;
+  --brand-surface: #e8effb;
+  --brand-text: #0047ab;
+  --notch: #be1e4a;
+  --in: #0f7a55;
+  --in-surface: #e7f5ee;
+  --out: #c62828;
+  --out-surface: #fdecec;
+  --due: #a35f00;
+  --due-surface: #fdf3e2;
+  --overlay-shadow: 0 18px 40px -12px rgb(13 23 51 / 0.28), 0 2px 6px rgb(13 23 51 / 0.08);
+
+  /* Tailwind's slate/gray/blue scales re-pointed at the ink greys and the pharmacy blue,
+     so every slate-500 / blue-50 in the app speaks the same palette. */
+  --color-slate-50: #f5f7fa;
+  --color-slate-100: #eef1f5;
+  --color-slate-200: #dde2ea;
+  --color-slate-300: #c4ccd8;
+  --color-slate-400: #98a2b5;
+  --color-slate-500: #6b768c;
+  --color-slate-600: #4f5a72;
+  --color-slate-700: #3d4863;
+  --color-slate-800: #26304a;
+  --color-slate-900: #17203a;
+  --color-slate-950: #0c1220;
+  --color-gray-500: var(--color-slate-500);
+  --color-gray-600: var(--color-slate-600);
+  --color-blue-50: #e8effb;
+  --color-blue-100: #d2e0f7;
+  --color-blue-200: #a8c3ee;
+  --color-blue-300: #739fe1;
+  --color-blue-400: #3f78cf;
+  --color-blue-500: #1a5bbd;
+  --color-blue-600: #0047ab;
+  --color-blue-700: #003a8c;
+  --color-blue-800: #002f70;
+  --color-blue-900: #06275a;
+  --color-blue-950: #041a3d;
+}
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-instrument);
-  --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-instrument);
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar: var(--sidebar);
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
+  --font-sans: var(--font-anek);
+  --font-mono: var(--font-anek);
+  --font-heading: var(--font-anek);
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
   --color-destructive: var(--destructive);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
@@ -35,96 +92,87 @@
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-surface: var(--brand-surface);
+  --color-brand-text: var(--brand-text);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+  --color-surface-raised: var(--surface-raised);
+  --color-ink-2: var(--ink-2);
+  --color-notch: var(--notch);
+  --color-in: var(--in);
+  --color-in-surface: var(--in-surface);
+  --color-out: var(--out);
+  --color-out-surface: var(--out-surface);
+  --color-due: var(--due);
+  --color-due-surface: var(--due-surface);
+  --shadow-overlay: var(--overlay-shadow);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  --radius-xl: calc(var(--radius) * 1.5);
+  --radius-2xl: calc(var(--radius) * 2);
+  --radius-3xl: calc(var(--radius) * 2.5);
+  --radius-4xl: calc(var(--radius) * 3);
 }
 
-:root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: #0047ab;
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: #0047ab;
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+/* Page titles and headline figures: narrow, heavy, a little tight. */
+@utility display {
+  font-variation-settings: "wdth" 78;
+  font-weight: 650;
+  letter-spacing: -0.012em;
+  line-height: 1.05;
 }
 
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+/* Figures that must line up: prices, counts, dates. Condensed and tabular. */
+@utility num {
+  font-variant-numeric: tabular-nums;
+  font-variation-settings: "wdth" 84;
+}
+
+/* Small text one pixel larger on screen (12→13, 14→15). */
+@media screen {
+  :root {
+    --text-xs: 0.8125rem;
+    --text-sm: 0.9375rem;
+  }
+}
+
+/* Punched notches on both sides at --notch-y, like a ticket's tear line. */
+.ticket {
+  -webkit-mask:
+    radial-gradient(circle var(--notch-r, 9px) at 0 var(--notch-y, 50%), #0000 calc(100% - 0.5px), #000) left / 51% 100% no-repeat,
+    radial-gradient(circle var(--notch-r, 9px) at 100% var(--notch-y, 50%), #0000 calc(100% - 0.5px), #000) right / 51% 100% no-repeat;
+  mask:
+    radial-gradient(circle var(--notch-r, 9px) at 0 var(--notch-y, 50%), #0000 calc(100% - 0.5px), #000) left / 51% 100% no-repeat,
+    radial-gradient(circle var(--notch-r, 9px) at 100% var(--notch-y, 50%), #0000 calc(100% - 0.5px), #000) right / 51% 100% no-repeat;
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
-  body {
-    @apply bg-background text-foreground;
-  }
   html {
     @apply font-sans;
+  }
+  body {
+    @apply bg-background text-foreground;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  select,
+  option {
+    background-color: var(--card);
+    color: var(--foreground);
+  }
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border-radius: 9999px;
   }
 }

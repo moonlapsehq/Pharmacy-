@@ -16,12 +16,12 @@ export default async function ActivityPage({ searchParams }: PageProps<'/activit
   const rows = await recentActivity(PAGE + 1, (page - 1) * PAGE);
 
   return (
-    <div className="grid max-w-5xl gap-6">
+    <div className="grid gap-6">
       <header>
-        <h1 className="text-2xl font-semibold">Activity log</h1>
-        <p className="text-sm text-slate-600">Every change in the dashboard, who made it and when. Nobody can edit or delete these records.</p>
+        <h1 className="display text-[26px] sm:text-[30px]">Activity log</h1>
+        <p className="mt-1.5 text-sm text-muted-foreground">Every change in the dashboard, who made it and when. Nobody can edit or delete these records.</p>
       </header>
-      <div className="overflow-x-auto rounded-lg border bg-white">
+      <div className="overflow-x-auto rounded-xl border bg-card">
         <Table>
           <TableHeader>
             <TableRow>

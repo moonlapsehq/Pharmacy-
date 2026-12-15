@@ -6,7 +6,9 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { SwitchRow } from '@/components/ui/switch-row';
 import { FLAG_LABEL } from '@/lib/catalog';
+import { fieldCls } from '@/lib/ui';
 import { saveProduct } from './actions';
 
 type Category = { id: string; name: string; subcategories: { id: string; name: string }[] };
@@ -39,17 +41,17 @@ const EMPTY: Values = {
 };
 
 const FLAG_FIELDS = [
-  ['published', FLAG_LABEL.published],
-  ['rxRequired', FLAG_LABEL.rx_required],
-  ['discountEligible', FLAG_LABEL.discount_eligible],
-  ['specialOffer', FLAG_LABEL.special_offer],
-  ['featured', FLAG_LABEL.featured],
-  ['bestseller', FLAG_LABEL.bestseller],
-  ['newArrival', FLAG_LABEL.new_arrival],
+  ['published', FLAG_LABEL.published, 'Customers can see and order it'],
+  ['rxRequired', FLAG_LABEL.rx_required, 'Customer must upload a prescription'],
+  ['discountEligible', FLAG_LABEL.discount_eligible, 'Members get their discount on it'],
+  ['specialOffer', FLAG_LABEL.special_offer, 'Shown in the offers section'],
+  ['featured', FLAG_LABEL.featured, 'Shown on the home page'],
+  ['bestseller', FLAG_LABEL.bestseller, 'Marked as a best seller'],
+  ['newArrival', FLAG_LABEL.new_arrival, 'Marked as new'],
 ] as const;
 
-const selectCls = 'h-9 w-full rounded-lg border bg-white px-2 text-sm disabled:opacity-50';
-const areaCls = 'w-full rounded-lg border bg-white px-3 py-2 text-sm disabled:opacity-50';
+const selectCls = `${fieldCls} h-10 w-full`;
+const areaCls = `${fieldCls} w-full py-2.5`;
 
 export function ProductForm({ id, initial, categories, disabled }: { id?: string; initial?: Values; categories: Category[]; disabled?: boolean }) {
   const [v, setV] = useState<Values>(initial ?? EMPTY);
@@ -136,12 +138,12 @@ export function ProductForm({ id, initial, categories, disabled }: { id?: string
           <div className="grid gap-2">
             <Label htmlFor="price">Selling price (Rs)</Label>
             <Input id="price" inputMode="decimal" value={v.price} onChange={(e) => set('price', e.target.value)} disabled={disabled} />
-            <p className="text-xs text-slate-500">Leave empty to show &quot;Ask the price on WhatsApp&quot;.</p>
+            <p className="text-xs text-muted-foreground">Leave empty to show &quot;Ask the price on WhatsApp&quot;.</p>
           </div>
           <div className="grid gap-2">
             <Label htmlFor="mrp">MRP (Rs)</Label>
             <Input id="mrp" inputMode="decimal" value={v.mrp} onChange={(e) => set('mrp', e.target.value)} disabled={disabled} />
-            <p className="text-xs text-slate-500">Only if higher than the selling price; shown crossed out.</p>
+            <p className="text-xs text-muted-foreground">Only if higher than the selling price; shown crossed out.</p>
           </div>
         </CardContent>
       </Card>
@@ -151,11 +153,8 @@ export function ProductForm({ id, initial, categories, disabled }: { id?: string
           <CardTitle className="text-base">On the website</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-2 sm:grid-cols-2">
-          {FLAG_FIELDS.map(([k, label]) => (
-            <label key={k} className="flex items-center gap-2 text-sm">
-              <input type="checkbox" className="size-4" checked={v[k]} onChange={(e) => set(k, e.target.checked)} disabled={disabled} />
-              {label}
-            </label>
+          {FLAG_FIELDS.map(([k, label, hint]) => (
+            <SwitchRow key={k} label={label} hint={hint} checked={v[k]} onChange={(c) => set(k, c)} disabled={disabled} />
           ))}
         </CardContent>
       </Card>

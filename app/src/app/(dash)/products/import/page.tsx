@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import { BackLink } from '@/components/back-link';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { listCategories } from '@/lib/catalog-queries';
 import { requireStaff } from '@/lib/dal';
@@ -12,11 +12,9 @@ export default async function ImportPage() {
   await requireStaff('products.import');
   const categories = await listCategories();
   return (
-    <div className="grid max-w-3xl gap-5">
-      <Link href="/products" className="text-sm text-[#0047ab] hover:underline">
-        ← Products
-      </Link>
-      <h1 className="text-2xl font-semibold">Import and export products</h1>
+    <div className="grid max-w-3xl gap-6">
+      <BackLink href="/products">Products</BackLink>
+      <h1 className="display text-[26px] sm:text-[30px]">Import and export products</h1>
 
       <Card>
         <CardHeader>
@@ -24,12 +22,10 @@ export default async function ImportPage() {
           <CardDescription>Start from the template, or export the current products, change them in Excel, and import them back.</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-3 text-sm">
-          {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- file download, not a page */}
-          <a download className="font-medium text-[#0047ab] hover:underline" href="/products/export?template=1">
+          <a download className="font-medium text-brand-text hover:underline" href="/products/export?template=1">
             Download empty template
           </a>
-          {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- file download, not a page */}
-          <a download className="font-medium text-[#0047ab] hover:underline" href="/products/export">
+          <a download className="font-medium text-brand-text hover:underline" href="/products/export">
             Export all products
           </a>
         </CardContent>

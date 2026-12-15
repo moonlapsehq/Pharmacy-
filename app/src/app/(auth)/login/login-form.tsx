@@ -31,7 +31,7 @@ export function LoginForm({ note }: { note?: string }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-xl">Sign in</CardTitle>
+        <CardTitle className="display text-[26px]">Sign in</CardTitle>
         <CardDescription>For pharmacy staff only.</CardDescription>
       </CardHeader>
       <CardContent>
@@ -57,7 +57,7 @@ export function LoginForm({ note }: { note?: string }) {
           <Button type="submit" disabled={busy}>
             {busy ? 'Signing in…' : 'Sign in'}
           </Button>
-          <p className="text-sm text-slate-500">Forgot your password? Ask the owner for a new access link.</p>
+          <p className="text-sm text-muted-foreground">Forgot your password? Ask the owner for a new access link.</p>
         </form>
       </CardContent>
     </Card>

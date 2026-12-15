@@ -32,7 +32,7 @@ const ROLE_HELP: Record<StaffRole, string> = {
 function status(m: Member) {
   if (!m.active) return <Badge variant="secondary">Deactivated</Badge>;
   if (!m.hasPassword) return <Badge variant="outline">{m.pendingInvite ? 'Link sent' : 'Link expired'}</Badge>;
-  return <Badge className="bg-emerald-600 hover:bg-emerald-600">Active</Badge>;
+  return <Badge variant="in">Active</Badge>;
 }
 
 export function StaffManager({ staff, meId }: { staff: Member[]; meId: string }) {
@@ -55,7 +55,7 @@ export function StaffManager({ staff, meId }: { staff: Member[]; meId: string })
         <Button onClick={() => setAdding(true)}>Add staff</Button>
       </div>
 
-      <div className="overflow-x-auto rounded-lg border bg-white">
+      <div className="overflow-x-auto rounded-xl border bg-card">
         <Table>
           <TableHeader>
             <TableRow>

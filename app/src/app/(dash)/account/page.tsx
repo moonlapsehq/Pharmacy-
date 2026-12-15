@@ -10,8 +10,8 @@ export default async function AccountPage() {
   return (
     <div className="grid max-w-2xl gap-6">
       <header>
-        <h1 className="text-2xl font-semibold">My account</h1>
-        <p className="text-sm text-slate-600">
+        <h1 className="display text-[26px] sm:text-[30px]">My account</h1>
+        <p className="mt-1.5 text-sm text-muted-foreground">
           {me.name} · {me.email} · {ROLE_LABEL[me.role]}
         </p>
       </header>

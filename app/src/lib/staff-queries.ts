@@ -4,6 +4,10 @@ import { db, t } from '@/db';
 
 const u = t.usersInJaimini;
 
+// Outer-row references inside subqueries must name the table in full: in a one-table query Drizzle
+// writes a column as a bare "id", which the subquery would read as its OWN id column.
+const USER_ID = sql.raw('"jaimini"."users"."id"');
+
 export async function listStaff() {
   return db
     .select({
@@ -13,9 +17,9 @@ export async function listStaff() {
       role: u.role,
       banned: u.banned,
       createdAt: u.createdAt,
-      lastSignIn: sql<Date | null>`(select max(s.created_at) from jaimini.sessions s where s.user_id = ${u.id})`.mapWith((v) => (v ? new Date(v) : null)),
-      hasPassword: sql<boolean>`exists (select 1 from jaimini.accounts a where a.user_id = ${u.id} and a.provider_id = 'credential')`,
-      pendingInvite: sql<boolean>`exists (select 1 from jaimini.staff_invites i where i.user_id = ${u.id} and i.used_at is null and i.expires_at > now())`,
+      lastSignIn: sql<Date | null>`(select max(s.created_at) from jaimini.sessions s where s.user_id = ${USER_ID})`.mapWith((v) => (v ? new Date(v) : null)),
+      hasPassword: sql<boolean>`exists (select 1 from jaimini.accounts a where a.user_id = ${USER_ID} and a.provider_id = 'credential')`,
+      pendingInvite: sql<boolean>`exists (select 1 from jaimini.staff_invites i where i.user_id = ${USER_ID} and i.used_at is null and i.expires_at > now())`,
     })
     .from(u)
     .where(ne(u.role, 'customer'))

@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { toast } from 'sonner';
+import { ImageOff } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -41,13 +42,19 @@ export function ProductTable({ rows, archivedView }: { rows: Row[]; archivedView
     });
   }
 
-  if (!rows.length) return <p className="rounded-lg border bg-white px-4 py-10 text-center text-sm text-slate-500">No products match.</p>;
+  if (!rows.length)
+    return (
+      <div className="rounded-xl border border-border bg-card px-6 py-14 text-center">
+        <p className="font-semibold">No products here</p>
+        <p className="mt-1 text-sm text-muted-foreground">Change the filters, or add a product.</p>
+      </div>
+    );
 
   return (
     <div className="grid gap-3">
       {picked.size > 0 && (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-blue-50 px-3 py-2 text-sm">
-          <span className="font-medium">{picked.size} selected</span>
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-blue-200 bg-brand-surface px-4 py-2.5 text-sm">
+          <span className="mr-1 font-semibold text-brand-text">{picked.size} selected</span>
           {archivedView ? (
             <Button size="sm" variant="outline" disabled={pending} onClick={() => bulk('restore', 'restored')}>
               Restore
@@ -67,7 +74,7 @@ export function ProductTable({ rows, archivedView }: { rows: Row[]; archivedView
           )}
         </div>
       )}
-      <div className="overflow-x-auto rounded-lg border bg-white">
+      <div className="overflow-hidden rounded-xl border border-border bg-card">
         <Table>
           <TableHeader>
             <TableRow>
@@ -103,35 +110,35 @@ export function ProductTable({ rows, archivedView }: { rows: Row[]; archivedView
                 <TableCell>
                   {r.photo ? (
                     // eslint-disable-next-line @next/next/no-img-element -- already resized WebP from storage
-                    <img src={r.photo} alt="" width={40} height={40} loading="lazy" className="size-10 rounded border object-contain" />
+                    <img src={r.photo} alt="" width={40} height={40} loading="lazy" className="size-11 rounded-lg border border-border bg-white object-contain" />
                   ) : (
-                    <span className="block size-10 rounded border border-dashed" aria-label="No photo" />
+                    <span className="flex size-11 items-center justify-center rounded-lg border border-dashed border-border-strong text-muted-foreground" aria-label="No photo"><ImageOff size={16} /></span>
                   )}
                 </TableCell>
                 <TableCell>
-                  <Link href={`/products/${r.id}`} className="font-medium hover:text-[#0047ab] hover:underline">
+                  <Link href={`/products/${r.id}`} className="font-semibold hover:text-brand-text hover:underline">
                     {r.name}
                   </Link>
-                  <p className="text-xs text-slate-500">
+                  <p className="num text-xs text-muted-foreground">
                     {r.sku}
                     {r.brand ? ` · ${r.brand}` : ''}
                   </p>
                 </TableCell>
-                <TableCell className="text-sm">{r.category}</TableCell>
-                <TableCell className="text-right text-sm whitespace-nowrap">
-                  {rs(r.price) ?? <span className="text-amber-700">No price</span>}
-                  {r.mrp && r.mrp !== r.price && <p className="text-xs text-slate-500 line-through">{rs(r.mrp)}</p>}
+                <TableCell className="text-sm text-ink-2">{r.category}</TableCell>
+                <TableCell className="num text-right text-sm font-medium whitespace-nowrap">
+                  {rs(r.price) ?? <span className="font-normal text-due">No price</span>}
+                  {r.mrp && r.mrp !== r.price && <p className="text-xs font-normal text-muted-foreground line-through">{rs(r.mrp)}</p>}
                 </TableCell>
                 <TableCell>
                   <div className="flex flex-wrap gap-1">
                     {r.archived ? (
                       <Badge variant="secondary">Archived</Badge>
                     ) : r.published ? (
-                      <Badge className="bg-emerald-600 hover:bg-emerald-600">On website</Badge>
+                      <Badge variant="in">On website</Badge>
                     ) : (
-                      <Badge variant="outline">Hidden</Badge>
+                      <Badge variant="due">Hidden</Badge>
                     )}
-                    {r.rx && <Badge variant="outline">Rx</Badge>}
+                    {r.rx && <Badge>Rx</Badge>}
                     {r.offer && <Badge variant="outline">Offer</Badge>}
                   </div>
                 </TableCell>

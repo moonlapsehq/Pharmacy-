@@ -7,6 +7,7 @@ import { requireStaff } from '@/lib/dal';
 import { env } from '@/lib/env';
 import { productImageUrl } from '@/lib/product-images';
 import { can } from '@/lib/roles';
+import { fieldCls } from '@/lib/ui';
 import { ProductTable } from './product-table';
 
 export const metadata: Metadata = { title: 'Products' };
@@ -45,11 +46,13 @@ export default async function ProductsPage({ searchParams }: PageProps<'/product
   };
 
   return (
-    <div className="grid max-w-6xl gap-5">
-      <header className="flex flex-wrap items-end justify-between gap-3">
+    <div className="grid gap-6">
+      <header className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold">Products</h1>
-          <p className="text-sm text-slate-600">{total} {total === 1 ? 'product' : 'products'}</p>
+          <h1 className="display text-[26px] sm:text-[30px]">Products</h1>
+          <p className="mt-1.5 text-sm text-muted-foreground">
+            <span className="num">{total}</span> {total === 1 ? 'product' : 'products'} · prices, photos and what shows on the website
+          </p>
         </div>
         <div className="flex flex-wrap gap-2">
           {can(me.role, 'products.import') && (
@@ -58,14 +61,14 @@ export default async function ProductsPage({ searchParams }: PageProps<'/product
             </Button>
           )}
           <Button nativeButton={false} render={<Link href="/products/new" />}>
-            Add product
+            + Add product
           </Button>
         </div>
       </header>
 
-      <form className="flex flex-wrap gap-2" role="search">
-        <input name="q" defaultValue={f.q} placeholder="Search name, SKU or brand" aria-label="Search products" className="h-9 min-w-56 flex-1 rounded-lg border bg-white px-3 text-sm" />
-        <select name="category" defaultValue={f.category ?? ''} aria-label="Category" className="h-9 rounded-lg border bg-white px-2 text-sm">
+      <form className="grid gap-2 rounded-xl border border-border bg-card p-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_14rem_12rem_auto]" role="search">
+        <input name="q" defaultValue={f.q} placeholder="Search name, SKU or brand" aria-label="Search products" className={`${fieldCls} h-10 w-full sm:col-span-2 lg:col-span-1`} />
+        <select name="category" defaultValue={f.category ?? ''} aria-label="Category" className={`${fieldCls} h-10 w-full`}>
           <option value="">All categories</option>
           {categories.map((c) => (
             <option key={c.id} value={c.id}>
@@ -73,7 +76,7 @@ export default async function ProductsPage({ searchParams }: PageProps<'/product
             </option>
           ))}
         </select>
-        <select name="status" defaultValue={f.status} aria-label="Status" className="h-9 rounded-lg border bg-white px-2 text-sm">
+        <select name="status" defaultValue={f.status} aria-label="Status" className={`${fieldCls} h-10 w-full`}>
           {STATUSES.map((s) => (
             <option key={s.value} value={s.value}>
               {s.label}
@@ -106,11 +109,11 @@ export default async function ProductsPage({ searchParams }: PageProps<'/product
 
       {pages > 1 && (
         <nav className="flex items-center gap-3 text-sm" aria-label="Pages">
-          {f.page > 1 && <Link className="font-medium text-[#0047ab] hover:underline" href={qs(f.page - 1)}>Previous</Link>}
-          <span className="text-slate-600">
+          {f.page > 1 && <Link className="font-medium text-brand-text hover:underline" href={qs(f.page - 1)}>Previous</Link>}
+          <span className="num text-muted-foreground">
             Page {f.page} of {pages}
           </span>
-          {f.page < pages && <Link className="font-medium text-[#0047ab] hover:underline" href={qs(f.page + 1)}>Next</Link>}
+          {f.page < pages && <Link className="font-medium text-brand-text hover:underline" href={qs(f.page + 1)}>Next</Link>}
         </nav>
       )}
     </div>

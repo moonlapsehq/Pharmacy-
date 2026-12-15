@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { SwitchRow } from '@/components/ui/switch-row';
 import { addSubcategory, deleteSubcategory, renameSubcategory, updateCategory } from './actions';
 
 type Category = {
@@ -70,10 +71,9 @@ export function CategoryCard({ category: c }: { category: Category }) {
             <Input id={`d-${c.id}`} value={v.description} maxLength={300} onChange={(e) => setV({ ...v, description: e.target.value })} />
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" className="size-4" checked={v.isActive} onChange={(e) => setV({ ...v, isActive: e.target.checked })} />
-              Show on the website
-            </label>
+            <div className="min-w-64 flex-1 sm:max-w-sm">
+              <SwitchRow label="Show on the website" checked={v.isActive} onChange={(c) => setV({ ...v, isActive: c })} />
+            </div>
             <Button type="submit" size="sm" disabled={pending}>
               Save
             </Button>
@@ -81,8 +81,8 @@ export function CategoryCard({ category: c }: { category: Category }) {
         </form>
 
         <div className="grid gap-2 border-t pt-4">
-          <h3 className="text-sm font-medium">Subcategories</h3>
-          {c.subcategories.length === 0 && <p className="text-sm text-slate-500">None.</p>}
+          <h3 className="text-sm font-semibold">Subcategories</h3>
+          {c.subcategories.length === 0 && <p className="text-sm text-muted-foreground">None yet.</p>}
           <ul className="grid gap-2">
             {c.subcategories.map((s) => (
               <SubRow key={s.id} sub={s} disabled={pending} onRename={(name) => run(() => renameSubcategory(s.id, name), 'Renamed.')} onDelete={() => run(() => deleteSubcategory(s.id), 'Removed.')} />

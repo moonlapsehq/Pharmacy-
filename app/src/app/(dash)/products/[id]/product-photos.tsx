@@ -57,13 +57,13 @@ export function ProductPhotos({ productId, images }: { productId: string; images
       </CardHeader>
       <CardContent className="grid gap-4">
         {images.length > 0 && (
-          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-2">
             {images.map((im, i) => (
-              <li key={im.id} className="grid gap-2 rounded-lg border bg-white p-2">
+              <li key={im.id} className="grid gap-2 rounded-xl border border-border bg-surface-raised p-2">
                 {/* eslint-disable-next-line @next/next/no-img-element -- already resized WebP from storage */}
-                <img src={im.url} alt="" className="aspect-square w-full rounded object-contain" />
+                <img src={im.url} alt="" className="aspect-square w-full rounded-lg bg-white object-contain" />
                 {i === 0 ? (
-                  <span className="text-center text-xs font-medium text-emerald-700">Main photo</span>
+                  <span className="text-center text-xs font-semibold text-in">Main photo</span>
                 ) : (
                   <Button size="sm" variant="outline" disabled={!!busy} onClick={() => act(im.id, () => makeMainImage(im.id))}>
                     Make main
