@@ -46,7 +46,7 @@ Stack: Next.js (latest patched 16.x, at least 16.2.11), TypeScript, Better Auth 
 | customer | registered shoppers | own profile, own orders, own prescriptions |
 | guest | anyone | see the catalog, send an order, upload a prescription |
 
-Staff accounts are created only by the owner (invite link by email). Customer sign-up can never create a staff role. **Staff must use an authenticator app code (TOTP 2FA)** on top of the password; customers don't.
+Staff accounts are created only by the owner, who gets a one-time access link (48 h) to send on WhatsApp; the same link fixes a forgotten password or lost phone. No email is needed for staff. Customer sign-up can never create a staff role. **Staff must use an authenticator app code (TOTP 2FA)** on top of the password; customers don't.
 
 ## 5. Data model (schema `jaimini`)
 
@@ -160,7 +160,7 @@ Product photos use the same path with a 10 MB limit and a public bucket `jaimini
 | # | Phase | Done when |
 |---|---|---|
 | 0 | ✅ Done 2026-12-15: temporary Supabase project, schema `jaimini`, app role, audit log + triggers, buckets with limits, 9 isolation tests | app role can't see anything outside `jaimini` |
-| 1 | Next.js app: Better Auth, staff 2FA, roles, owner invite, dashboard layout, audit log | owner logs in with 2FA; staff blocked from owner pages |
+| 1 | ✅ Done 2026-12-15: Next.js 16.5 app in `app/`, Better Auth 1.7.30 (own tables), mandatory authenticator for staff, roles, one-time staff access links (no email needed), staff screen, activity log, my account, CSP + security headers; 26-check end-to-end test passing | owner logs in with 2FA; staff blocked from owner pages |
 | 2 | Catalog: categories, products, photos, CSV import/export, `/api/catalog`, publish hook | real product list imported; site rebuilds from DB |
 | 3 | Storefront reads the API; `data.js` retired; `/api` rewrite | live site shows DB products |
 | 4 | Orders: `POST /api/orders`, orders screens, new-order alert | test order goes browser → DB → dashboard → WhatsApp |

@@ -1,0 +1,47 @@
+{
+  "name": "jaimini-dashboard",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "create-owner": "node --env-file=.env.local scripts/create-owner.mjs",
+    "db:pull": "node --env-file=../.env node_modules/.bin/drizzle-kit pull && cp drizzle-pull/schema.ts drizzle-pull/relations.ts src/db/ && rm -rf drizzle-pull && sed -i \"s/mode: 'string'/mode: 'date'/g\" src/db/schema.ts"
+  },
+  "dependencies": {
+    "@base-ui/react": "^1.9.0",
+    "@better-auth/drizzle-adapter": "1.7.30",
+    "better-auth": "1.7.30",
+    "class-variance-authority": "^0.7.1",
+    "cn": "^0.5.2",
+    "drizzle-orm": "0.45.4",
+    "input-otp": "^1.5.0",
+    "lucide-react": "^1.92.0",
+    "next": "16.5.1",
+    "next-themes": "^0.4.6",
+    "postgres": "3.4.11",
+    "qrcode": "1.5.4",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "server-only": "0.0.1",
+    "shadcn": "^4.24.1",
+    "sonner": "^2.0.8",
+    "tw-animate-css": "^1.5.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/turbopack": "4.3.3",
+    "@types/node": "^20",
+    "@types/qrcode": "1.5.6",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "drizzle-kit": "0.31.11",
+    "eslint": "^10",
+    "eslint-config-next": "16.5.1",
+    "tailwindcss": "4.3.3",
+    "typescript": "^5"
+  }
+}
