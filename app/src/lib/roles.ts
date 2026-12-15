@@ -11,6 +11,10 @@ export const ROLE_LABEL: Record<StaffRole, string> = {
 // Which roles may do what. Add a line here for every new dashboard area.
 export const PERMISSIONS = {
   'dashboard.view': ['staff', 'pharmacist', 'owner'],
+  'products.edit': ['staff', 'pharmacist', 'owner'],
+  'products.import': ['pharmacist', 'owner'],
+  'products.delete': ['owner'],
+  'categories.manage': ['pharmacist', 'owner'],
   'staff.manage': ['owner'],
   'audit.view': ['owner'],
 } as const satisfies Record<string, readonly StaffRole[]>;

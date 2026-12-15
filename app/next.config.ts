@@ -14,6 +14,8 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Product import files are up to 4 MB (checked again in the action). Photos never pass through here.
+  experimental: { serverActions: { bodySizeLimit: '5mb' } },
   turbopack: {
     rules: { '*.css': { loaders: ['@tailwindcss/turbopack'], as: '*.css' } },
   },

@@ -7,6 +7,8 @@ import { NavLinks } from './nav-links';
 
 const NAV: { href: string; label: string; permission: Permission }[] = [
   { href: '/', label: 'Overview', permission: 'dashboard.view' },
+  { href: '/products', label: 'Products', permission: 'products.edit' },
+  { href: '/categories', label: 'Categories', permission: 'categories.manage' },
   { href: '/staff', label: 'Staff', permission: 'staff.manage' },
   { href: '/activity', label: 'Activity log', permission: 'audit.view' },
   { href: '/account', label: 'My account', permission: 'dashboard.view' },

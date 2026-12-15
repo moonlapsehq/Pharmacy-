@@ -1,5 +1,5 @@
 // Turns raw audit rows into plain sentences. Never shows secrets (token hashes etc.).
-const HIDDEN = new Set(['updated_at', 'created_at', 'token_hash', 'id']);
+const HIDDEN = new Set(['updated_at', 'created_at', 'token_hash', 'id', 'slug', 'category_id', 'subcategory_id']);
 const FIELD: Record<string, string> = { banned: 'deactivated', email_verified: 'email verified' };
 
 type Row = { action: string; tableName: string | null; before: unknown; after: unknown; subjectName: string | null };
@@ -26,6 +26,16 @@ export function describe(r: Row): string {
     if (after?.used_at && !before?.used_at) return `Access link for ${who} used or cancelled`;
     return `Updated an access link for ${who}`;
   }
+  const NOUN: Record<string, string> = { products: 'product', categories: 'category', subcategories: 'subcategory' };
+  if (r.tableName && NOUN[r.tableName]) {
+    const row = after ?? before;
+    const label = `${NOUN[r.tableName]} "${String(row?.name ?? '')}"`;
+    if (r.action === 'INSERT') return `Added ${label}`;
+    if (r.action === 'DELETE') return `Deleted ${label}`;
+    const c = changes(before, after);
+    return c.length ? `Changed ${label}: ${c.join(', ')}` : `Updated ${label}`;
+  }
+  if (r.tableName === 'product_images') return r.action === 'INSERT' ? 'Added a product photo' : r.action === 'DELETE' ? 'Removed a product photo' : 'Reordered product photos';
   if (!r.tableName) return r.action.replace(/[._]/g, ' ');
   return `${r.action.toLowerCase()} on ${r.tableName.replace(/_/g, ' ')}`;
 }

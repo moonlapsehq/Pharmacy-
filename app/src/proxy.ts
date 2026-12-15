@@ -5,13 +5,14 @@ import { NextResponse, type NextRequest } from 'next/server';
 export function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
   const dev = process.env.NODE_ENV === 'development';
+  const storage = new URL(process.env.SUPABASE_URL!).origin; // product photos + direct uploads
   const csp = [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ''}`,
     "style-src 'self' 'unsafe-inline'", // UI library sets inline style attributes; no user HTML is ever rendered
-    "img-src 'self' blob: data:",
+    `img-src 'self' blob: data: ${storage}`,
     "font-src 'self'",
-    "connect-src 'self'",
+    `connect-src 'self' ${storage}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

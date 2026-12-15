@@ -161,7 +161,7 @@ Product photos use the same path with a 10 MB limit and a public bucket `jaimini
 |---|---|---|
 | 0 | ✅ Done 2026-12-15: temporary Supabase project, schema `jaimini`, app role, audit log + triggers, buckets with limits, 9 isolation tests | app role can't see anything outside `jaimini` |
 | 1 | ✅ Done 2026-12-15: Next.js 16.5 app in `app/`, Better Auth 1.7.30 (own tables), roles, one-time staff access links (no email needed), staff screen, activity log, my account, CSP + security headers; 26-check end-to-end test passing | owner logs in; staff blocked from owner pages |
-| 2 | Catalog: categories, products, photos, CSV import/export, `/api/catalog`, publish hook | real product list imported; site rebuilds from DB |
+| 2 | 🟡 Dashboard side done 2026-12-16: catalog tables (migration 0005, 8 categories + 23 subcategories copied from the site), products list/search/filters/bulk show-hide-archive, add/edit form, photos (direct upload → server checks real file type, pixel limit, re-encodes to 600/1200 px WebP without EXIF), owner-only delete, categories screen, Excel/CSV import (check first, all-or-nothing) and CSV export (formula-safe); 44-check end-to-end test. **Left:** `/api/catalog` + publish hook | real product list imported; site rebuilds from DB |
 | 3 | Storefront reads the API; `data.js` retired; `/api` rewrite | live site shows DB products |
 | 4 | Orders: `POST /api/orders`, orders screens, new-order alert | test order goes browser → DB → dashboard → WhatsApp |
 | 5 | Customer accounts: sign-up, verify email, login, reset, account page, member discount | discount only for verified members, computed on server |
