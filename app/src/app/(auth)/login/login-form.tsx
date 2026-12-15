@@ -25,8 +25,7 @@ export function LoginForm({ note }: { note?: string }) {
       setError(error.status === 429 ? 'Too many attempts. Wait a few minutes and try again.' : 'Wrong email or password, or this account is deactivated.');
       return;
     }
-    // With 2FA on, the client plugin sends the browser to /two-factor instead.
-    if (data && !('twoFactorRedirect' in data)) window.location.href = '/';
+    if (data) window.location.href = '/';
   }
 
   return (

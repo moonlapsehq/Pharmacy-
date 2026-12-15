@@ -18,7 +18,6 @@ type Member = {
   email: string;
   role: string;
   active: boolean;
-  twoFactor: boolean;
   hasPassword: boolean;
   pendingInvite: boolean;
   lastSignIn: string | null;
@@ -33,7 +32,6 @@ const ROLE_HELP: Record<StaffRole, string> = {
 function status(m: Member) {
   if (!m.active) return <Badge variant="secondary">Deactivated</Badge>;
   if (!m.hasPassword) return <Badge variant="outline">{m.pendingInvite ? 'Link sent' : 'Link expired'}</Badge>;
-  if (!m.twoFactor) return <Badge variant="outline">Needs authenticator</Badge>;
   return <Badge className="bg-emerald-600 hover:bg-emerald-600">Active</Badge>;
 }
 

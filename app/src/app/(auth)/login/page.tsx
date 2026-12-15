@@ -4,7 +4,7 @@ import { LoginForm } from './login-form';
 export const metadata: Metadata = { title: 'Sign in' };
 
 const NOTES: Record<string, string> = {
-  invited: 'Your password is set. Sign in, then set up your authenticator app.',
+  invited: 'Your password is set. You can sign in now.',
   expired: 'You were signed out after 12 hours. Please sign in again.',
 };
 

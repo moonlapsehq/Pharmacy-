@@ -57,7 +57,6 @@ export const usersInJaimini = jaimini.table("users", {
 	image: text(),
 	role: text().default('customer').notNull(),
 	banned: boolean().default(false).notNull(),
-	twoFactorEnabled: boolean("two_factor_enabled").default(false).notNull(),
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
 }, (table) => [
@@ -77,24 +76,6 @@ export const verificationsInJaimini = jaimini.table("verifications", {
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
 }, (table) => [
 	index("verifications_identifier_idx").using("btree", table.identifier.asc().nullsLast().op("text_ops")),
-	pgPolicy("jaimini_app_access", { as: "permissive", for: "all", to: ["jaimini_app"], using: sql`true`, withCheck: sql`true`  }),
-]);
-
-export const twoFactorsInJaimini = jaimini.table("two_factors", {
-	id: uuid().defaultRandom().primaryKey().notNull(),
-	userId: uuid("user_id").notNull(),
-	secret: text().notNull(),
-	backupCodes: text("backup_codes").notNull(),
-	verified: boolean().default(true).notNull(),
-	failedVerificationCount: integer("failed_verification_count").default(0).notNull(),
-	lockedUntil: timestamp("locked_until", { withTimezone: true, mode: 'date' }),
-}, (table) => [
-	index("two_factors_user_id_idx").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
-	foreignKey({
-			columns: [table.userId],
-			foreignColumns: [usersInJaimini.id],
-			name: "two_factors_user_id_fkey"
-		}).onDelete("cascade"),
 	pgPolicy("jaimini_app_access", { as: "permissive", for: "all", to: ["jaimini_app"], using: sql`true`, withCheck: sql`true`  }),
 ]);
 

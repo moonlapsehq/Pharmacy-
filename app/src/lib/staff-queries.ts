@@ -12,7 +12,6 @@ export async function listStaff() {
       email: u.email,
       role: u.role,
       banned: u.banned,
-      twoFactorEnabled: u.twoFactorEnabled,
       createdAt: u.createdAt,
       lastSignIn: sql<Date | null>`(select max(s.created_at) from jaimini.sessions s where s.user_id = ${u.id})`.mapWith((v) => (v ? new Date(v) : null)),
       hasPassword: sql<boolean>`exists (select 1 from jaimini.accounts a where a.user_id = ${u.id} and a.provider_id = 'credential')`,

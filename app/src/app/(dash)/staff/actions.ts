@@ -81,7 +81,7 @@ export async function setActive(input: { userId: string; active: boolean }): Pro
   });
 }
 
-/** Forgotten password or lost phone: clears password and authenticator, signs them out, makes a new link. */
+/** Forgotten password: clears the password, signs them out everywhere, makes a new link. */
 export async function resetAccess(input: { userId: string }): Promise<Result> {
   const me = await requireStaff('staff.manage');
   const parsed = z.object({ userId: Id }).safeParse(input);
@@ -93,8 +93,6 @@ export async function resetAccess(input: { userId: string }): Promise<Result> {
     if (!target) return { ok: false, error: 'Staff member not found.' } as const;
     if (target.banned) return { ok: false, error: 'Reactivate this person first.' } as const;
     await tx.delete(t.accountsInJaimini).where(and(eq(t.accountsInJaimini.userId, parsed.data.userId), eq(t.accountsInJaimini.providerId, 'credential')));
-    await tx.delete(t.twoFactorsInJaimini).where(eq(t.twoFactorsInJaimini.userId, parsed.data.userId));
-    await tx.update(u).set({ twoFactorEnabled: false }).where(eq(u.id, parsed.data.userId));
     await revokeEverything(tx, parsed.data.userId);
     const link = await createInvite(tx, parsed.data.userId, me.id);
     revalidatePath('/staff');

@@ -3,7 +3,7 @@ import { drizzleAdapter } from '@better-auth/drizzle-adapter';
 import { betterAuth } from 'better-auth';
 import { APIError, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api';
 import { nextCookies } from 'better-auth/next-js';
-import { haveIBeenPwned, twoFactor } from 'better-auth/plugins';
+import { haveIBeenPwned } from 'better-auth/plugins';
 import { eq } from 'drizzle-orm';
 import { db, t } from '@/db';
 import { env } from '@/lib/env';
@@ -22,7 +22,6 @@ export const auth = betterAuth({
       session: t.sessionsInJaimini,
       account: t.accountsInJaimini,
       verification: t.verificationsInJaimini,
-      twoFactor: t.twoFactorsInJaimini,
       rateLimit: t.rateLimitsInJaimini,
     },
   }),
@@ -84,7 +83,7 @@ export const auth = betterAuth({
       },
     },
   },
-  plugins: [twoFactor({ issuer: 'Jaimini Pharmacy' }), haveIBeenPwned(), nextCookies()],
+  plugins: [haveIBeenPwned(), nextCookies()],
 });
 
 export type Session = typeof auth.$Infer.Session;

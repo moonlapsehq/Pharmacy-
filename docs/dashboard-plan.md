@@ -46,11 +46,11 @@ Stack: Next.js (latest patched 16.x, at least 16.2.11), TypeScript, Better Auth 
 | customer | registered shoppers | own profile, own orders, own prescriptions |
 | guest | anyone | see the catalog, send an order, upload a prescription |
 
-Staff accounts are created only by the owner, who gets a one-time access link (48 h) to send on WhatsApp; the same link fixes a forgotten password or lost phone. No email is needed for staff. Customer sign-up can never create a staff role. **Staff must use an authenticator app code (TOTP 2FA)** on top of the password; customers don't.
+Staff accounts are created only by the owner, who gets a one-time access link (48 h) to send on WhatsApp; the same link fixes a forgotten password. No email is needed for staff. Customer sign-up can never create a staff role. **Staff and customers sign in with email + password only** (authenticator app removed at Sandesh's request, 2026-12-15). Protection comes from 12+ character staff passwords, the breached-password check, sign-in rate limits, 12-hour staff sessions and instant deactivation.
 
 ## 5. Data model (schema `jaimini`)
 
-- Auth tables from Better Auth: `user` (+ `role`), `session`, `account` (password hash), `verification`, `two_factor`, `rate_limit`
+- Auth tables from Better Auth: `user` (+ `role`), `session`, `account` (password hash), `verification`, `rate_limit`
 - `categories` (slug, name, name_ne, description, image, sort, is_active), `subcategories` (category_id, name, sort)
 - `products` (sku unique, slug, name, brand, category_id, subcategory_id, pack, price, mrp, published, featured, bestseller, new_arrival, special_offer, rx_required, discount_eligible, short_desc, usage, storage, compliance_note, timestamps, archived_at)
 - `product_images` (product_id, path, alt, sort)
@@ -66,7 +66,7 @@ Order statuses: New → Confirmed on WhatsApp → Completed, or Cancelled (with 
 
 ## 6. Dashboard features
 
-1. **Sign in**: email + password, then the 2FA code. Forgot password by emailed 6-digit code. Sessions expire; owner can sign out any staff everywhere.
+1. **Sign in**: email + password. Forgot password by emailed 6-digit code. Sessions expire; owner can sign out any staff everywhere.
 2. **Overview**: new orders today, prescriptions waiting, recent messages.
 3. **Orders**: list with filters (status, date, guest/member, has prescription), search by ref/phone; detail with items, totals, customer, linked prescription, status history; change status; one-tap WhatsApp to the customer; print. New orders show up by themselves (checks every 20 s) with a sound.
 4. **Prescriptions**: queue; open file (link valid 60 s, every opening logged); mark reviewed / not valid with a note; link to an order; search by name/phone/ref.
@@ -77,7 +77,7 @@ Order statuses: New → Confirmed on WhatsApp → Completed, or Cancelled (with 
 9. **Content**: services, FAQ, policy pages.
 10. **Messages**: contact-form inbox, mark handled.
 11. **Settings**: store details, member discount rate (5% waiting for the owner's OK), excluded categories.
-12. **Staff** (owner only): invite, change role, deactivate, reset 2FA.
+12. **Staff** (owner only): invite, change role, deactivate, new access link.
 13. **Audit log** (owner only): who changed what, who opened which prescription.
 14. **Publish changes**: rebuild storefront; shows last publish time.
 
@@ -115,13 +115,13 @@ Product photos use the same path with a 10 MB limit and a public bucket `jaimini
 - Browser → only our API. No database or storage keys in any browser or in the storefront build.
 - DB role `jaimini_app`: rights only on schema `jaimini`, no superuser, no DDL at runtime (migrations run with a separate role). Other apps' roles get nothing here and vice versa.
 - Every API route and server action: check session + role inside the handler (never only in Next.js middleware/proxy, which had bypass bugs in 2025–2026), validate input with zod, return only the fields needed.
-- Staff: 2FA required; owner-only pages double-checked server-side; deactivating staff kills their sessions.
+- Staff: owner-only pages double-checked server-side; deactivating staff kills their sessions.
 - IDs in URLs are random UUIDs; order refs are for humans only and give no access by themselves.
 
 **Passwords and sessions (Better Auth)**
 - Passwords hashed with scrypt (Better Auth default); minimum length 8, checked against a common-password list.
 - Session cookies httpOnly, Secure, SameSite=Lax; host-only (admin cookies and customer cookies are separate).
-- Rate limits stored in the database: sign-in, sign-up, reset, 2FA. Version pinned with the July 2026 fix.
+- Rate limits stored in the database: sign-in, sign-up, reset. Version pinned with the July 2026 fix.
 - Password reset codes: 6 digits, expire in 10 minutes, few tries, single use. Responses never reveal whether an email is registered.
 - Email via an SMTP provider (decision below).
 
@@ -160,7 +160,7 @@ Product photos use the same path with a 10 MB limit and a public bucket `jaimini
 | # | Phase | Done when |
 |---|---|---|
 | 0 | ✅ Done 2026-12-15: temporary Supabase project, schema `jaimini`, app role, audit log + triggers, buckets with limits, 9 isolation tests | app role can't see anything outside `jaimini` |
-| 1 | ✅ Done 2026-12-15: Next.js 16.5 app in `app/`, Better Auth 1.7.30 (own tables), mandatory authenticator for staff, roles, one-time staff access links (no email needed), staff screen, activity log, my account, CSP + security headers; 26-check end-to-end test passing | owner logs in with 2FA; staff blocked from owner pages |
+| 1 | ✅ Done 2026-12-15: Next.js 16.5 app in `app/`, Better Auth 1.7.30 (own tables), roles, one-time staff access links (no email needed), staff screen, activity log, my account, CSP + security headers; 26-check end-to-end test passing | owner logs in; staff blocked from owner pages |
 | 2 | Catalog: categories, products, photos, CSV import/export, `/api/catalog`, publish hook | real product list imported; site rebuilds from DB |
 | 3 | Storefront reads the API; `data.js` retired; `/api` rewrite | live site shows DB products |
 | 4 | Orders: `POST /api/orders`, orders screens, new-order alert | test order goes browser → DB → dashboard → WhatsApp |

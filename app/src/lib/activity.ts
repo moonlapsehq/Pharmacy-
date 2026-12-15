@@ -1,6 +1,6 @@
 // Turns raw audit rows into plain sentences. Never shows secrets (token hashes etc.).
 const HIDDEN = new Set(['updated_at', 'created_at', 'token_hash', 'id']);
-const FIELD: Record<string, string> = { banned: 'deactivated', two_factor_enabled: 'authenticator', email_verified: 'email verified' };
+const FIELD: Record<string, string> = { banned: 'deactivated', email_verified: 'email verified' };
 
 type Row = { action: string; tableName: string | null; before: unknown; after: unknown; subjectName: string | null };
 
@@ -19,7 +19,6 @@ export function describe(r: Row): string {
     if (r.action === 'INSERT') return `Added ${who} as ${String(after?.role)}`;
     if (r.action === 'DELETE') return `Removed ${who}`;
     const c = changes(before, after);
-    if (c.length === 1 && c[0] === 'authenticator: false → true') return `${who} turned on their authenticator app`;
     return c.length ? `Changed ${who}: ${c.join(', ')}` : `Updated ${who}`;
   }
   if (r.tableName === 'staff_invites') {

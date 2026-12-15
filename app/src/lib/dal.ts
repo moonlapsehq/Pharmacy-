@@ -19,15 +19,14 @@ export type Staff = { id: string; name: string; email: string; role: StaffRole; 
 /**
  * The one gate for every dashboard page, server action and route handler.
  * Checks: signed in, not deactivated, a staff role, session younger than 12 h,
- * 2FA turned on, and the permission asked for. Never rely on the layout or proxy for this.
+ * and the permission asked for. Never rely on the layout or proxy for this.
  */
-export async function requireStaff(permission: Permission = 'dashboard.view', opts: { allowWithout2fa?: boolean } = {}): Promise<Staff> {
+export async function requireStaff(permission: Permission = 'dashboard.view'): Promise<Staff> {
   const s = await getSession();
   if (!s) redirect('/login');
-  const user = s.user as typeof s.user & { role?: string; banned?: boolean; twoFactorEnabled?: boolean };
+  const user = s.user as typeof s.user & { role?: string; banned?: boolean };
   if (user.banned || !isStaffRole(user.role)) redirect('/no-access');
   if (Date.now() - new Date(s.session.createdAt).getTime() > STAFF_SESSION_MAX_MS) redirect('/session-expired');
-  if (!user.twoFactorEnabled && !opts.allowWithout2fa) redirect('/setup-2fa');
   if (!can(user.role, permission)) notFound(); // don't reveal that the page exists
   return { id: user.id, name: user.name, email: user.email, role: user.role, ip: await clientIp() };
 }

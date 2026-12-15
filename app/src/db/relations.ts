@@ -1,5 +1,5 @@
 import { relations } from "drizzle-orm/relations";
-import { usersInJaimini, sessionsInJaimini, accountsInJaimini, twoFactorsInJaimini, staffInvitesInJaimini } from "./schema";
+import { usersInJaimini, sessionsInJaimini, accountsInJaimini, staffInvitesInJaimini } from "./schema";
 
 export const sessionsInJaiminiRelations = relations(sessionsInJaimini, ({one}) => ({
 	usersInJaimini: one(usersInJaimini, {
@@ -11,7 +11,6 @@ export const sessionsInJaiminiRelations = relations(sessionsInJaimini, ({one}) =
 export const usersInJaiminiRelations = relations(usersInJaimini, ({many}) => ({
 	sessionsInJaiminis: many(sessionsInJaimini),
 	accountsInJaiminis: many(accountsInJaimini),
-	twoFactorsInJaiminis: many(twoFactorsInJaimini),
 	staffInvitesInJaiminis_createdBy: many(staffInvitesInJaimini, {
 		relationName: "staffInvitesInJaimini_createdBy_usersInJaimini_id"
 	}),
@@ -23,13 +22,6 @@ export const usersInJaiminiRelations = relations(usersInJaimini, ({many}) => ({
 export const accountsInJaiminiRelations = relations(accountsInJaimini, ({one}) => ({
 	usersInJaimini: one(usersInJaimini, {
 		fields: [accountsInJaimini.userId],
-		references: [usersInJaimini.id]
-	}),
-}));
-
-export const twoFactorsInJaiminiRelations = relations(twoFactorsInJaimini, ({one}) => ({
-	usersInJaimini: one(usersInJaimini, {
-		fields: [twoFactorsInJaimini.userId],
 		references: [usersInJaimini.id]
 	}),
 }));

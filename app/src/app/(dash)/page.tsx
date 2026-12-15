@@ -12,7 +12,7 @@ export default async function OverviewPage() {
   const me = await requireStaff();
   const owner = can(me.role, 'staff.manage');
   const [staff, invites, activity] = owner ? await Promise.all([listStaff(), countPendingInvites(), recentActivity(6)]) : [[], 0, []];
-  const active = staff.filter((s) => !s.banned && s.twoFactorEnabled).length;
+  const active = staff.filter((s) => !s.banned && s.hasPassword).length;
 
   return (
     <div className="grid max-w-5xl gap-6">
