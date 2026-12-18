@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { auth } from '@/lib/auth';
+import { auth } from '@/features/auth/auth';
 
 // Ends a staff session older than 12 hours (see requireStaff) and clears its cookie.
 export async function GET(req: Request) {

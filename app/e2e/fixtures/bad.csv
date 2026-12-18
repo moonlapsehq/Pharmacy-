@@ -1,0 +1,5 @@
+sku,name,category,price,mrp,published,colour
+E2E-BAD-1,Bad Category,Not A Category,10,,yes,red
+E2E-BAD-2,Bad Price,skin-care,ten rupees,,yes,blue
+E2E-BAD-2,Duplicate,skin-care,10,,yes,green
+E2E-BAD-3,Bad Flag,skin-care,10,5,maybe,red

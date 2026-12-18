@@ -6,9 +6,11 @@ import { env } from '@/lib/env';
 import * as relations from './relations';
 import * as schema from './schema';
 
-// Connects as jaimini_app through the transaction pooler (prepare: false is required there).
 const globalForDb = globalThis as unknown as { pg?: ReturnType<typeof postgres> };
-const client = globalForDb.pg ?? postgres(env.DATABASE_URL, { prepare: false, max: 5 });
+// Use Supabase's SESSION pooler (port 5432) or a direct connection: through the transaction pooler
+// (6543) backends got stuck mid-query ("active / ClientRead") for minutes. One query in flight per
+// connection, parallel work spreads over the 5 connections; prepare: false keeps either pooler safe.
+const client = globalForDb.pg ?? postgres(env.DATABASE_URL, { prepare: false, max: 5, connect_timeout: 10, max_pipeline: 1 } as Parameters<typeof postgres>[1] /* max_pipeline: runtime option, missing from the 3.4 types */);
 if (process.env.NODE_ENV !== 'production') globalForDb.pg = client;
 
 export const db = drizzle(client, { schema: { ...schema, ...relations } });

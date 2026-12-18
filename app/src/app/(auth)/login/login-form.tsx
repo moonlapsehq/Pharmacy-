@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { authClient } from '@/lib/auth-client';
+import { authClient, reloadAt } from '@/features/auth/auth-client';
 
 export function LoginForm({ note }: { note?: string }) {
   const [error, setError] = useState<string | null>(null);
@@ -25,7 +25,7 @@ export function LoginForm({ note }: { note?: string }) {
       setError(error.status === 429 ? 'Too many attempts. Wait a few minutes and try again.' : 'Wrong email or password, or this account is deactivated.');
       return;
     }
-    if (data) window.location.href = '/';
+    if (data) reloadAt('/');
   }
 
   return (

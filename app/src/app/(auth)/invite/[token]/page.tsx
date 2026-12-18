@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { findValidInvite } from '@/lib/invites';
-import { ROLE_LABEL, type StaffRole } from '@/lib/roles';
+import { findValidInvite } from '@/features/staff/invites';
+import { ROLE_LABEL, type StaffRole } from '@/features/auth/roles';
 import { SetPasswordForm } from './set-password-form';
 
 export const metadata: Metadata = { title: 'Set your password', referrer: 'no-referrer' };

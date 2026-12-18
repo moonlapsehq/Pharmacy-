@@ -9,7 +9,9 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "create-owner": "node --env-file=.env.local scripts/create-owner.mjs",
-    "db:pull": "node --env-file=../.env node_modules/.bin/drizzle-kit pull && cp drizzle-pull/schema.ts drizzle-pull/relations.ts src/db/ && rm -rf drizzle-pull && sed -i \"s/mode: 'string'/mode: 'date'/g\" src/db/schema.ts"
+    "db:pull": "node --env-file=../.env node_modules/.bin/drizzle-kit pull && cp drizzle-pull/schema.ts drizzle-pull/relations.ts src/db/ && rm -rf drizzle-pull && sed -i \"s/mode: 'string'/mode: 'date'/g\" src/db/schema.ts",
+    "test": "node --conditions=react-server --import tsx --test 'src/**/*.test.ts'",
+    "test:e2e": "node --env-file=../.env e2e/run.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -43,7 +45,9 @@
     "drizzle-kit": "0.31.11",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
+    "playwright-core": "1.66.0",
     "tailwindcss": "4.3.3",
+    "tsx": "4.23.16",
     "typescript": "^5"
   }
 }

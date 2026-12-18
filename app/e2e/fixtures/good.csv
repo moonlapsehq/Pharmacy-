@@ -1,0 +1,3 @@
+sku,name,category,subcategory,brand,pack,price,mrp,published,rx_required,short_desc
+E2E-IMP-1,E2E Imported Cream,skin-care,,TestBrand,50 g,450,500,yes,no,Imported in a test
+E2E-IMP-2,"=HYPERLINK(""http://evil.example"",""click"")",Nutritional Supplements,Multivitamins & Minerals,,,,,no,yes,Formula name test

@@ -1,0 +1,166 @@
+'use client';
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { SwitchRow } from '@/components/ui/switch-row';
+import type { CategoryOption } from '@/features/categories/queries';
+import { useAction } from '@/hooks/use-action';
+import { fieldCls } from '@/lib/ui';
+import { saveProduct } from '../actions';
+import { EMPTY_PRODUCT, FLAG_LABEL, type ProductFormValues } from '../schema';
+
+const FLAG_FIELDS = [
+  ['published', FLAG_LABEL.published, 'Customers can see and order it'],
+  ['rxRequired', FLAG_LABEL.rx_required, 'Customer must upload a prescription'],
+  ['discountEligible', FLAG_LABEL.discount_eligible, 'Members get their discount on it'],
+  ['specialOffer', FLAG_LABEL.special_offer, 'Shown in the offers section'],
+  ['featured', FLAG_LABEL.featured, 'Shown on the home page'],
+  ['bestseller', FLAG_LABEL.bestseller, 'Marked as a best seller'],
+  ['newArrival', FLAG_LABEL.new_arrival, 'Marked as new'],
+] as const;
+
+const selectCls = `${fieldCls} h-10 w-full`;
+const areaCls = `${fieldCls} w-full py-2.5`;
+
+/** Add (no id) or edit a product. Archived products open read-only. */
+export function ProductForm({ id, initial, categories, readOnly }: { id?: string; initial?: ProductFormValues; categories: CategoryOption[]; readOnly?: boolean }) {
+  const [v, setV] = useState<ProductFormValues>(initial ?? EMPTY_PRODUCT);
+  const [error, setError] = useState<string | null>(null);
+  const { pending, run } = useAction();
+  const router = useRouter();
+  const set = <K extends keyof ProductFormValues>(k: K, val: ProductFormValues[K]) => setV((old) => ({ ...old, [k]: val }));
+  const subs = categories.find((c) => c.id === v.categoryId)?.subcategories ?? [];
+
+  function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    run(() => saveProduct(id ?? null, { ...v, price: v.price || null, mrp: v.mrp || null }), {
+      success: id ? 'Saved.' : 'Product added. Now add photos.',
+      onError: setError,
+      refresh: !!id,
+      onSuccess: (r) => !id && router.push(`/products/${r.id}/photos`),
+    });
+  }
+
+  const field = (k: 'sku' | 'name' | 'brand' | 'pack', label: string, props: React.ComponentProps<'input'> = {}) => (
+    <div className="grid gap-2">
+      <Label htmlFor={k}>{label}</Label>
+      <Input id={k} value={v[k]} onChange={(e) => set(k, e.target.value)} disabled={readOnly} {...props} />
+    </div>
+  );
+  const area = (k: 'shortDesc' | 'usage' | 'storage' | 'complianceNote', label: string, max: number, rows = 2) => (
+    <div className="grid gap-2">
+      <Label htmlFor={k}>{label}</Label>
+      <textarea id={k} rows={rows} maxLength={max} className={areaCls} value={v[k]} onChange={(e) => set(k, e.target.value)} disabled={readOnly} />
+    </div>
+  );
+
+  return (
+    <form onSubmit={onSubmit} className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="grid gap-5">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Details</CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-4">
+            <div className="grid gap-4 sm:grid-cols-[2fr_1fr]">
+              {field('name', 'Product name *', { required: true, maxLength: 160 })}
+              {field('sku', 'SKU (product code) *', { required: true, maxLength: 40, pattern: '[A-Za-z0-9._\\-]{1,40}' })}
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {field('brand', 'Brand', { maxLength: 80 })}
+              {field('pack', 'Pack size', { maxLength: 80, placeholder: 'e.g. 10 tablets' })}
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-2">
+                <Label htmlFor="categoryId">Category *</Label>
+                <select id="categoryId" required className={selectCls} value={v.categoryId} disabled={readOnly} onChange={(e) => setV((o) => ({ ...o, categoryId: e.target.value, subcategoryId: null }))}>
+                  <option value="" disabled>
+                    Choose…
+                  </option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="subcategoryId">Subcategory</Label>
+                <select id="subcategoryId" className={selectCls} value={v.subcategoryId ?? ''} disabled={readOnly || !subs.length} onChange={(e) => set('subcategoryId', e.target.value || null)}>
+                  <option value="">None</option>
+                  {subs.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Price</CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-2">
+              <Label htmlFor="price">Selling price (Rs)</Label>
+              <Input id="price" inputMode="decimal" value={v.price} onChange={(e) => set('price', e.target.value)} disabled={readOnly} />
+              <p className="text-xs text-muted-foreground">Leave empty to show &quot;Ask the price on WhatsApp&quot;.</p>
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="mrp">MRP (Rs)</Label>
+              <Input id="mrp" inputMode="decimal" value={v.mrp} onChange={(e) => set('mrp', e.target.value)} disabled={readOnly} />
+              <p className="text-xs text-muted-foreground">Only if higher than the selling price; shown crossed out.</p>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Description</CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-4">
+            {area('shortDesc', 'Short description', 300)}
+            {area('usage', 'How to use', 1000, 3)}
+            {area('storage', 'Storage', 500)}
+            {area('complianceNote', 'Note (e.g. prescription rules)', 500)}
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="grid gap-5 lg:sticky lg:top-20">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">On the website</CardTitle>
+            {!id && <CardDescription>New products stay hidden until &quot;Show on website&quot; is on.</CardDescription>}
+          </CardHeader>
+          <CardContent className="grid gap-2">
+            {FLAG_FIELDS.map(([k, label, hint]) => (
+              <SwitchRow key={k} label={label} hint={hint} checked={v[k]} onChange={(c) => set(k, c)} disabled={readOnly} />
+            ))}
+          </CardContent>
+        </Card>
+
+        {!readOnly && (
+          <div className="grid gap-3 rounded-xl border border-border bg-card p-4">
+            {error && (
+              <p role="alert" className="text-sm font-medium text-red-600">
+                {error}
+              </p>
+            )}
+            <Button type="submit" disabled={pending}>
+              {pending ? 'Saving…' : id ? 'Save changes' : 'Add product'}
+            </Button>
+            {!id && <p className="text-xs text-muted-foreground">Next you can add photos.</p>}
+          </div>
+        )}
+      </div>
+    </form>
+  );
+}

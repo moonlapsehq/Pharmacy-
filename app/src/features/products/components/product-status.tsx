@@ -1,0 +1,12 @@
+import { Badge } from '@/components/ui/badge';
+
+/** Where a product stands, as badges: archived / on the website / hidden, plus Rx and offer. */
+export function ProductStatus({ archived, published, rx, offer }: { archived: boolean; published: boolean; rx?: boolean; offer?: boolean }) {
+  return (
+    <span className="flex flex-wrap gap-1">
+      {archived ? <Badge variant="secondary">Archived</Badge> : published ? <Badge variant="in">On website</Badge> : <Badge variant="due">Hidden</Badge>}
+      {rx && <Badge>Rx</Badge>}
+      {offer && <Badge variant="outline">Offer</Badge>}
+    </span>
+  );
+}

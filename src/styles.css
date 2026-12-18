@@ -731,3 +731,15 @@ dialog.modal::backdrop { background: rgb(23 32 51 / 0.55); }
   .mini-list li + li { margin-left: -36px; }
 }
 @media (min-width: 860px) { .rx-seal { top: 16px; bottom: auto; } }
+
+/* Catalog from the dashboard: a product may have no photo or no price yet. */
+.no-photo { display: grid; place-items: center; width: 100%; aspect-ratio: 1; background: var(--ice); color: color-mix(in srgb, var(--blue) 35%, transparent); }
+.no-photo svg { width: 28%; height: auto; max-width: 64px; }
+.prod-card:hover .no-photo { color: color-mix(in srgb, var(--blue) 55%, transparent); }
+.prod-price--ask { font-size: 15px; color: var(--wa-d); }
+.no-photo.thumb-56 { width: 56px; border-radius: 8px; flex: none; }
+.no-photo.thumb-44 { width: 44px; border-radius: 8px; flex: none; }
+.no-photo.thumb-72 { width: 72px; border-radius: 8px; flex: none; }
+.no-photo.cat-tile { max-width: 120px; border-radius: 20px; }
+.no-photo.pdp-no-photo { border-radius: 8px; }
+a.btn-add-cart { text-decoration: none; }

@@ -1,4 +1,6 @@
-import { SITE, DISCOUNT_CONFIG, CATEGORIES, PRODUCTS } from '../data.js';
+import { SITE, DISCOUNT_CONFIG } from '../data.js';
+// Written by build.mjs from the dashboard's published catalog (or the sample in data.js).
+import { CATEGORIES, PRODUCTS } from '../catalog.js';
 import {
   money,
   isItemDiscountEligible,
@@ -9,7 +11,7 @@ import {
   whatsAppUrl,
 } from './order.js';
 import { validateRxFile, formatBytes } from './rx.js';
-import { productCard } from './card.js';
+import { productCard, productMedia, hasPrice, askPriceUrl } from './card.js';
 
 const STORAGE = {
   cart: 'jp_cart_v1',
@@ -61,7 +63,7 @@ function getCart() {
   return saved
     .map((entry) => {
       const prod = PRODUCTS.find((p) => p.sku === entry.sku);
-      return prod ? { ...prod, qty: Math.max(1, Math.floor(Number(entry.qty) || 1)) } : null;
+      return prod && hasPrice(prod) ? { ...prod, qty: Math.max(1, Math.floor(Number(entry.qty) || 1)) } : null;
     })
     .filter(Boolean);
 }
@@ -72,7 +74,7 @@ function saveCart(items) {
 }
 function addToCart(sku, qty = 1) {
   const prod = PRODUCTS.find((p) => p.sku === sku);
-  if (!prod) return;
+  if (!prod || !hasPrice(prod)) return; // no price yet: asked about on WhatsApp instead
   const items = getCart();
   const existing = items.find((i) => i.sku === sku);
   if (existing) existing.qty += Math.max(1, qty);
@@ -113,6 +115,7 @@ function renderHomeShelves() {
     ['home-offers-grid', PRODUCTS.filter((p) => p.specialOffer).slice(0, 4)],
     ['home-bestseller-rail', PRODUCTS.filter((p) => p.bestseller)],
     ['home-new-grid', PRODUCTS.filter((p) => p.newArrival).slice(0, 4)],
+    ['home-all-grid', PRODUCTS.slice(0, 8)],
   ];
   for (const [id, list] of mapShelf) {
     const el = document.getElementById(id);
@@ -260,7 +263,7 @@ function renderDrawer() {
     ${totals.lines
       .map(
         (l) => `<div class="drawer-item">
-        <img src="/images/${esc(l.image)}.webp" alt="" width="56" height="56">
+        ${productMedia(l, { cls: 'thumb-56' })}
         <div>
           <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;">
             <a href="/product/?sku=${encodeURIComponent(l.sku)}" style="font-weight:700;font-size:14px;text-decoration:none;">${esc(l.name)}</a>
@@ -363,12 +366,12 @@ function bindSearchPair(formId, inputId, boxId) {
     box.innerHTML = matches
       .map(
         (p) => `<a class="search-hit" href="/product/?sku=${encodeURIComponent(p.sku)}">
-        <img src="/images/${esc(p.image)}.webp" alt="" width="44" height="44">
+        ${productMedia(p, { cls: 'thumb-44' })}
         <span>
           <span class="search-hit-title">${esc(p.name)}</span>
           <span class="search-hit-sub">${esc(catName(p.category))} · ${p.rxRequired ? 'Rx Required' : 'OTC Care'}</span>
         </span>
-        <span class="search-hit-price num">${money(p.price)}</span>
+        <span class="search-hit-price num">${hasPrice(p) ? money(p.price) : 'Ask price'}</span>
       </a>`
       )
       .join('');
@@ -433,8 +436,9 @@ function renderShopPage() {
     return true;
   });
 
-  if (sort === 'price-asc') list = [...list].sort((a, b) => a.price - b.price);
-  else if (sort === 'price-desc') list = [...list].sort((a, b) => b.price - a.price);
+  // Products without a price go last either way.
+  if (sort === 'price-asc') list = [...list].sort((a, b) => (a.price ?? Infinity) - (b.price ?? Infinity));
+  else if (sort === 'price-desc') list = [...list].sort((a, b) => (b.price ?? -1) - (a.price ?? -1));
 
   if (countEl) countEl.textContent = `${list.length} product${list.length === 1 ? '' : 's'} shown`;
   const cartMap = new Map(getCart().map((i) => [i.sku, i.qty]));
@@ -455,11 +459,24 @@ function renderProductPage() {
   const root = document.getElementById('product-detail-root');
   if (!root) return;
   const params = new URLSearchParams(window.location.search);
-  const sku = params.get('sku') || 'JP-DEV-001';
-  const p = PRODUCTS.find((item) => item.sku === sku) || PRODUCTS[0];
+  const p = PRODUCTS.find((item) => item.sku === params.get('sku'));
+  if (!p) {
+    root.innerHTML = `<div class="policy-card" style="text-align:center;padding:36px 20px;">
+      <h1 style="margin-top:0;font-size:26px;">This product is not listed right now</h1>
+      <p style="color:var(--muted);margin-bottom:18px;">Ask us on WhatsApp, or look through the shop.</p>
+      <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:10px;">
+        <a class="btn btn-primary" href="/shop/">Browse products</a>
+        <a class="btn btn-line" href="${esc(whatsAppUrl('Namaste! I am looking for a product.'))}" target="_blank" rel="noopener">Ask on WhatsApp</a>
+      </div>
+    </div>`;
+    return;
+  }
   const memberActive = isMember();
+  const priced = hasPrice(p);
   const eligible = isItemDiscountEligible(p, DISCOUNT_CONFIG);
-  const memberPrice = eligible ? Math.round(p.price * (1 - DISCOUNT_CONFIG.rate)) : p.price;
+  const memberPrice = eligible && priced ? Math.round(p.price * (1 - DISCOUNT_CONFIG.rate)) : p.price;
+  const meta = [['SKU', p.sku], ['Pack', p.pack], ['Brand', p.brand]].filter(([, v]) => v).map(([k, v]) => `${k}: ${esc(v)}`).join(' · ');
+  const notes = [['Usage Guidance', p.usage], ['Storage', p.storage], ['Compliance Note', p.complianceNote]].filter(([, v]) => v);
 
   document.title = `${p.name} | ${SITE.titleCaseName}`;
   const crumbTitle = document.getElementById('pdp-crumb-title');
@@ -468,7 +485,7 @@ function renderProductPage() {
   root.innerHTML = `
     <div class="split-2" style="align-items:start;">
       <div style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px;">
-        <img src="/images/${esc(p.image)}.webp" alt="${esc(p.name)}" width="600" height="600" style="width:100%;border-radius:8px;">
+        ${p.img ? `<img src="${esc(p.imgLarge || p.img)}" alt="${esc(p.name)}" width="600" height="600" style="width:100%;border-radius:8px;">` : productMedia(p, { cls: 'pdp-no-photo' })}
       </div>
       <div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
@@ -476,12 +493,12 @@ function renderProductPage() {
           ${p.isRealOffer ? '<span class="badge badge-offer">Verified Jaimini Offer</span>' : ''}
           ${!eligible ? '<span class="badge badge-excluded">Excluded from Auto Discount</span>' : '<span class="badge badge-offer">5% Member Eligible</span>'}
         </div>
-        <p style="font-size:13px;font-weight:600;color:var(--blue);margin-bottom:4px;">${esc(catName(p.category))} · ${esc(p.subcategory)}</p>
+        <p style="font-size:13px;font-weight:600;color:var(--blue);margin-bottom:4px;">${esc(catName(p.category))}${p.subcategory ? ` · ${esc(p.subcategory)}` : ''}</p>
         <h1 style="font-size:clamp(24px,3.2vw,34px);font-weight:700;line-height:1.14;margin-bottom:8px;">${esc(p.name)}</h1>
-        <p class="mono" style="margin-bottom:14px;font-size:12.5px;color:var(--muted);">SKU: ${esc(p.sku)} · Pack: ${esc(p.pack)} · Brand: ${esc(p.brand)}</p>
-        <p style="margin-bottom:18px;font-size:16px;color:var(--ink);">${esc(p.shortDesc)}</p>
+        <p class="mono" style="margin-bottom:14px;font-size:12.5px;color:var(--muted);">${meta}</p>
+        ${p.shortDesc ? `<p style="margin-bottom:18px;font-size:16px;color:var(--ink);">${esc(p.shortDesc)}</p>` : ''}
 
-        <div class="summary-box" style="margin-bottom:18px;">
+        ${priced ? `<div class="summary-box" style="margin-bottom:18px;">
           <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:12px;">
             <span class="num" style="font-size:28px;font-weight:700;color:var(--blue);">${money(memberActive && eligible ? memberPrice : p.price)}</span>
             ${p.mrp ? `<span class="num" style="font-size:15px;color:var(--muted);text-decoration:line-through;">MRP ${money(p.mrp)}</span>` : ''}
@@ -492,26 +509,27 @@ function renderProductPage() {
                 ? memberActive
                   ? `Member 5% discount applied (Standard price ${money(p.price)}).`
                   : `Member Price (5% off): ${money(memberPrice)} — sign in to apply automatically.`
-                : esc(p.complianceNote)
+                : esc(p.complianceNote || 'No member discount on this item.')
             }
           </p>
-        </div>
+        </div>` : `<div class="summary-box" style="margin-bottom:18px;">
+          <p style="margin:0;font-size:20px;font-weight:700;">Ask the price on WhatsApp</p>
+          <p style="margin:6px 0 0;font-size:13.5px;color:var(--muted);">Send us a message and we reply with today's price.</p>
+        </div>`}
 
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:20px;" data-sku="${esc(p.sku)}">
-          <div class="qty-step">
+          ${priced ? `<div class="qty-step">
             <button type="button" data-card-step="-1" aria-label="Decrease quantity">−</button>
             <span data-card-qty>1</span>
             <button type="button" data-card-step="1" aria-label="Increase quantity">+</button>
           </div>
-          <button type="button" class="btn btn-primary" data-add-sku="${esc(p.sku)}" data-open-drawer>Add to Cart</button>
+          <button type="button" class="btn btn-primary" data-add-sku="${esc(p.sku)}" data-open-drawer>Add to Cart</button>` : `<a class="btn btn-primary" href="${esc(askPriceUrl(p))}" target="_blank" rel="noopener">Ask the price on WhatsApp</a>`}
           ${p.rxRequired ? '<a class="btn btn-line" href="/prescription/">Upload Prescription</a>' : ''}
         </div>
 
-        <div class="policy-card" style="display:grid;gap:10px;">
-          <div><strong>Usage Guidance:</strong> <span style="color:var(--muted);">${esc(p.usage)}</span></div>
-          <div><strong>Storage:</strong> <span style="color:var(--muted);">${esc(p.storage)}</span></div>
-          <div><strong>Compliance Note:</strong> <span style="color:var(--muted);">${esc(p.complianceNote)}</span></div>
-        </div>
+        ${notes.length ? `<div class="policy-card" style="display:grid;gap:10px;">
+          ${notes.map(([k, v]) => `<div><strong>${k}:</strong> <span style="color:var(--muted);">${esc(v)}</span></div>`).join('')}
+        </div>` : ''}
       </div>
     </div>
   `;

@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Generated from the database by `npm run db:pull`.
+    "src/db/schema.ts",
+    "src/db/relations.ts",
   ]),
 ]);
 

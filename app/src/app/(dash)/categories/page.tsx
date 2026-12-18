@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
-import { listCategories } from '@/lib/catalog-queries';
-import { requireStaff } from '@/lib/dal';
-import { CategoryCard } from './category-card';
+import { PageHeader } from '@/components/layout/page-header';
+import { requireStaff } from '@/features/auth/dal';
+import { AddCategoryButton } from '@/features/categories/components/add-category-button';
+import { CategoryTable } from '@/features/categories/components/category-table';
+import { listCategories } from '@/features/categories/queries';
 
 export const metadata: Metadata = { title: 'Categories' };
 
@@ -9,14 +11,13 @@ export default async function CategoriesPage() {
   await requireStaff('categories.manage');
   const categories = await listCategories();
   return (
-    <div className="grid max-w-4xl gap-6">
-      <header>
-        <h1 className="display text-[26px] sm:text-[30px]">Categories</h1>
-        <p className="mt-1.5 text-sm text-muted-foreground">The website&apos;s product sections. To add a brand-new section, ask Moonlapse: it also needs its own page and icon on the website.</p>
-      </header>
-      {categories.map((c) => (
-        <CategoryCard key={c.id} category={c} />
-      ))}
+    <div className="grid gap-6">
+      <PageHeader
+        title="Categories"
+        description="The website's product sections. Open one to rename it, reorder it, hide it or manage its subcategories."
+        actions={<AddCategoryButton />}
+      />
+      <CategoryTable categories={categories} />
     </div>
   );
 }

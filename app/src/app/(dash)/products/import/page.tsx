@@ -1,20 +1,19 @@
 import type { Metadata } from 'next';
-import { BackLink } from '@/components/back-link';
+import { PageHeader } from '@/components/layout/page-header';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { listCategories } from '@/lib/catalog-queries';
-import { requireStaff } from '@/lib/dal';
-import { COLUMNS, MAX_ROWS } from '@/lib/product-sheet';
-import { ImportForm } from './import-form';
+import { requireStaff } from '@/features/auth/dal';
+import { categoryOptions } from '@/features/categories/queries';
+import { ImportForm } from '@/features/products/components/import-form';
+import { COLUMNS, MAX_ROWS } from '@/features/products/sheet';
 
 export const metadata: Metadata = { title: 'Import products' };
 
 export default async function ImportPage() {
   await requireStaff('products.import');
-  const categories = await listCategories();
+  const categories = await categoryOptions();
   return (
     <div className="grid max-w-3xl gap-6">
-      <BackLink href="/products">Products</BackLink>
-      <h1 className="display text-[26px] sm:text-[30px]">Import and export products</h1>
+      <PageHeader title="Import and export products" description="Add or update many products at once from Excel or CSV." back={{ href: '/products', label: 'Products' }} />
 
       <Card>
         <CardHeader>
@@ -35,7 +34,7 @@ export default async function ImportPage() {
         <CardHeader>
           <CardTitle className="text-base">2. Fill it in</CardTitle>
         </CardHeader>
-        <CardContent className="grid gap-2 text-sm text-slate-700">
+        <CardContent className="grid gap-2 text-sm text-ink-2">
           <p>
             <b>Required:</b> sku, name, category. A row whose SKU already exists updates that product; a new SKU adds a product (hidden until <code>published</code> is yes).
           </p>
@@ -48,7 +47,7 @@ export default async function ImportPage() {
           <p>
             A column left out of the file keeps each product&apos;s current value. Up to {MAX_ROWS} rows per file, Excel (.xlsx) or CSV, under 4 MB.
           </p>
-          <p className="text-xs text-slate-500">Columns: {COLUMNS.join(', ')}</p>
+          <p className="text-xs text-muted-foreground">Columns: {COLUMNS.join(', ')}</p>
         </CardContent>
       </Card>
 

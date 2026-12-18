@@ -4,9 +4,9 @@ import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { t, withActor } from '@/db';
 import { hashPassword } from 'better-auth/crypto';
-import { clientIp } from '@/lib/dal';
-import { findValidInvite } from '@/lib/invites';
-import { isBreachedPassword, STAFF_MIN_PASSWORD } from '@/lib/passwords';
+import { clientIp } from '@/features/auth/dal';
+import { findValidInvite } from '@/features/staff/invites';
+import { isBreachedPassword, STAFF_MIN_PASSWORD } from '@/features/auth/passwords';
 
 const Input = z
   .object({

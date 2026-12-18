@@ -1,6 +1,7 @@
-import { requireStaff } from '@/lib/dal';
-import { can, ROLE_LABEL, type Permission } from '@/lib/roles';
-import { DashShell, type NavItem } from './shell';
+import { DashShell, type NavItem } from '@/components/layout/dash-shell';
+import { requireStaff } from '@/features/auth/dal';
+import { can, ROLE_LABEL, type Permission } from '@/features/auth/roles';
+import { formatDay } from '@/lib/format';
 
 const NAV: (NavItem & { permission: Permission })[] = [
   { href: '/', label: 'Overview', icon: 'overview', permission: 'dashboard.view' },
@@ -10,15 +11,13 @@ const NAV: (NavItem & { permission: Permission })[] = [
   { href: '/activity', label: 'Activity log', icon: 'activity', group: 'Team', permission: 'audit.view' },
 ];
 
-const dayFmt = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kathmandu' });
-
 // Shows the nav for this person. Pages still call requireStaff() themselves:
 // a layout is not a security check (it doesn't re-run on navigation).
 export default async function DashLayout({ children }: { children: React.ReactNode }) {
   const me = await requireStaff();
-  const nav = NAV.filter((n) => can(me.role, n.permission)).map(({ permission: _p, ...item }) => item);
+  const nav: NavItem[] = NAV.filter((n) => can(me.role, n.permission)).map(({ href, label, icon, group }) => ({ href, label, icon, group }));
   return (
-    <DashShell nav={nav} name={me.name} role={ROLE_LABEL[me.role]} today={dayFmt.format(new Date())}>
+    <DashShell nav={nav} name={me.name} role={ROLE_LABEL[me.role]} today={formatDay(new Date())}>
       {children}
     </DashShell>
   );

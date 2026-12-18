@@ -1,0 +1,4 @@
+sku,name,category,pack,price,mrp,published,special_offer,featured,short_desc
+E2E-OFFER-1,E2E Offer Thermometer,medical-devices,1 unit,500,650,yes,yes,yes,Digital thermometer test item
+E2E-ASK-1,E2E Ask Price Gauze,surgical-products,10 pads,,,yes,no,yes,
+E2E-HIDDEN-1,E2E Hidden Cream,skin-care,50 g,300,,no,no,yes,

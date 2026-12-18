@@ -1,9 +1,13 @@
 // Static generator for Jaimini Pharmacy (17 required pages + SEO files).
 // Run: node build.mjs
 import { mkdirSync, writeFileSync, cpSync } from 'node:fs';
-import { SITE, DISCOUNT_CONFIG, CATEGORIES, PRODUCTS, SERVICES, FAQ, POLICIES } from './data.js';
-import { money, whatsAppUrl } from './src/order.js';
-import { productCard } from './src/card.js';
+import { SITE, DISCOUNT_CONFIG, SERVICES, FAQ, POLICIES } from './data.js';
+import { loadCatalog } from './catalog.mjs';
+import { money, whatsAppUrl, isItemDiscountEligible } from './src/order.js';
+import { productCard, productMedia, hasPrice } from './src/card.js';
+
+const { CATEGORIES, PRODUCTS, source: CATALOG_SOURCE } = await loadCatalog();
+console.log(`catalog: ${PRODUCTS.length} products, ${CATEGORIES.length} categories from ${CATALOG_SOURCE}`);
 
 const OUT = 'dist';
 const logoImg = (size) => `<img src="/images/logo.webp" alt="" width="${size}" height="${size}">`;
@@ -16,6 +20,11 @@ const esc = (s) =>
     .replace(/"/g, '&quot;');
 
 const ic = (id) => `<svg class="ic" aria-hidden="true"><use href="#${id}"/></svg>`;
+/** Category picture: site artwork, else its first product photo, else the plain pharmacy-cross tile. */
+const catPic = (c, attrs, cls) => {
+  const src = c.image ? `/images/${c.image}.webp` : c.img;
+  return src ? `<img src="${esc(src)}" ${attrs}>` : productMedia({}, { cls });
+};
 const catName = (slug) => CATEGORIES.find((c) => c.slug === slug)?.name || slug;
 
 const crumbsNav = (items) =>
@@ -262,7 +271,7 @@ function layout({ title, description, path, bodyClass = '', content }) {
       <section aria-labelledby="nav-cats-title">
         <div class="nav-h"><h3 id="nav-cats-title">Shop by category</h3><a href="/shop/">See all</a></div>
         <ul class="nav-cats">
-          ${CATEGORIES.map((c) => `<li><a href="/shop/?cat=${encodeURIComponent(c.slug)}"><img src="/images/${esc(c.image)}.webp" alt="" width="600" height="600" loading="lazy"><span>${esc(c.name)}</span></a></li>`).join('')}
+          ${CATEGORIES.map((c) => `<li><a href="/shop/?cat=${encodeURIComponent(c.slug)}">${catPic(c, 'alt="" width="600" height="600" loading="lazy"', 'thumb-44')}<span>${esc(c.name)}</span></a></li>`).join('')}
         </ul>
       </section>
 
@@ -291,35 +300,34 @@ function layout({ title, description, path, bodyClass = '', content }) {
 // --- 1. HOME PAGE ---
 // The hero is their shop signboard: royal blue with the Nepali name in large white letters,
 // next to the one offer they have posted themselves (the nebulizer, Facebook reel of 9 Dec).
-const OFFER = PRODUCTS.find((p) => p.sku === 'JP-DEV-001');
-const SURGICAL = PRODUCTS.filter((p) => p.category === 'surgical-products').slice(0, 3);
-const MEMBER_PRICE = Math.round(OFFER.price * (1 - DISCOUNT_CONFIG.rate));
+// With the dashboard catalog: the first product marked "On offer" that has a price below MRP and a photo.
+// No such product = no offer slide (never an invented offer).
+const isOffer = (p) => p.specialOffer && hasPrice(p) && p.mrp > p.price && p.img;
+const OFFER = PRODUCTS.find((p) => p.sku === 'JP-DEV-001' && isOffer(p)) || PRODUCTS.find(isOffer) || null;
+const OFFER_TITLE = OFFER?.sku === 'JP-DEV-001' ? 'Portable nebulizer' : OFFER?.name;
+const OFFER_POINTS = OFFER?.sku === 'JP-DEV-001'
+  ? ['For breathing treatment at home', 'Mask and accessories in the box', 'Order here, we confirm on WhatsApp']
+  : [OFFER?.pack, 'Order here, we confirm on WhatsApp'].filter(Boolean);
+const SURGICAL = PRODUCTS.filter((p) => p.category === 'surgical-products' && p.img).slice(0, 3);
+// The member slide's example bill uses a real product and its real price.
+const BILL = (OFFER && isItemDiscountEligible(OFFER, DISCOUNT_CONFIG) ? OFFER : null) || PRODUCTS.find((p) => hasPrice(p) && p.price > 0 && isItemDiscountEligible(p, DISCOUNT_CONFIG)) || null;
+const MEMBER_PRICE = BILL ? Math.round(BILL.price * (1 - DISCOUNT_CONFIG.rate)) : 0;
 const SHELVES = [
   ['featured', 'Featured', 'home-featured-grid', PRODUCTS.filter((p) => p.featured).slice(0, 8)],
   ['offers', 'On offer', 'home-offers-grid', PRODUCTS.filter((p) => p.specialOffer).slice(0, 4)],
   ['best', 'Best sellers', 'home-bestseller-rail', PRODUCTS.filter((p) => p.bestseller)],
   ['new', 'New in', 'home-new-grid', PRODUCTS.filter((p) => p.newArrival).slice(0, 4)],
-];
+].filter(([, , , list]) => list.length);
+// Nothing marked featured/offer/best/new yet: one plain tab with the first products.
+if (!SHELVES.length) SHELVES.push(['all', 'Products', 'home-all-grid', PRODUCTS.slice(0, 8)]);
 
-const homeHtml = layout({
-  title: `${SITE.titleCaseName} (${SITE.nepaliName}) | Online Pharmacy & Surgical Store`,
-  description: `Shop medical items, surgical products, orthopedic supports, skin care, supplements, baby care, and medical devices at ${SITE.titleCaseName}, Pokhara-17, Birauta. Order via WhatsApp ${SITE.phones[0]}.`,
-  path: '/',
-  bodyClass: 'is-home',
-  content: `
-    <section class="hero" aria-label="Offers and services">
-      <div class="wrap">
-        <h1 class="sr-only">${esc(SITE.titleCaseName)} (${esc(SITE.nepaliName)}), online pharmacy and surgical store in Birauta, Pokhara</h1>
-        <div class="slider" data-slider aria-roledescription="carousel" aria-label="Offers">
-          <div class="slides" data-slides>
-            <article class="slide slide--blue" role="group" aria-roledescription="slide" aria-label="1 of 4">
+const SLIDES = [
+  OFFER && ((n, N) => `            <article class="slide slide--blue" role="group" aria-roledescription="slide" aria-label="${n} of ${N}">
               <div class="slide-text">
                 <p class="slide-pill">Offer on our counter</p>
-                <h2 class="slide-title">Portable nebulizer, now ${money(OFFER.price)}</h2>
+                <h2 class="slide-title">${esc(OFFER_TITLE)}, now ${money(OFFER.price)}</h2>
                 <ul class="slide-list">
-                  <li>${ic('i-check')}For breathing treatment at home</li>
-                  <li>${ic('i-check')}Mask and accessories in the box</li>
-                  <li>${ic('i-check')}Order here, we confirm on WhatsApp</li>
+                  ${OFFER_POINTS.map((t) => `<li>${ic('i-check')}${esc(t)}</li>`).join('')}
                 </ul>
                 <div class="slide-price">
                   <strong class="num">${money(OFFER.price)}</strong>
@@ -332,14 +340,15 @@ const homeHtml = layout({
               </div>
               <div class="slide-art">
                 <figure class="stage">
-                  <img src="/images/${esc(OFFER.image)}.webp" alt="${esc(OFFER.name)}" width="600" height="600" fetchpriority="high">
+                  <img src="${esc(OFFER.imgLarge || OFFER.img)}" alt="${esc(OFFER.name)}" width="600" height="600" fetchpriority="high">
                   <figcaption><span>${esc(OFFER.name)}</span><span class="stage-cat">${esc(catName(OFFER.category))}</span></figcaption>
                 </figure>
                 <p class="price-tag"><span>Now</span><strong class="num">${money(OFFER.price)}</strong><s class="num">${money(OFFER.mrp)}</s></p>
               </div>
             </article>
 
-            <article class="slide slide--ink" role="group" aria-roledescription="slide" aria-label="2 of 4">
+`),
+  (n, N) => `            <article class="slide slide--ink" role="group" aria-roledescription="slide" aria-label="${n} of ${N}">
               <div class="slide-text">
                 <p class="slide-pill">Prescriptions</p>
                 <h2 class="slide-title">Send your prescription. We confirm on WhatsApp.</h2>
@@ -368,7 +377,8 @@ const homeHtml = layout({
               </div>
             </article>
 
-            <article class="slide slide--ice" role="group" aria-roledescription="slide" aria-label="3 of 4">
+`,
+  (n, N) => `            <article class="slide slide--ice" role="group" aria-roledescription="slide" aria-label="${n} of ${N}">
               <div class="slide-text">
                 <p class="slide-pill">Surgical products</p>
                 <h2 class="slide-title">Surgical supplies, online or at the counter</h2>
@@ -378,19 +388,20 @@ const homeHtml = layout({
                 </div>
               </div>
               <div class="slide-art slide-art--list">
-                <ul class="mini-list">
+                ${SURGICAL.length ? `<ul class="mini-list">
                   ${SURGICAL.map(
                     (p) => `<li><a href="/product/?sku=${encodeURIComponent(p.sku)}">
-                      <img src="/images/${esc(p.image)}.webp" alt="" width="600" height="600" loading="lazy">
+                      ${productMedia(p)}
                       <span><b>${esc(p.name)}</b><small>${esc(p.pack)}</small></span>
                       ${ic('i-chevron-r')}
                     </a></li>`
                   ).join('')}
-                </ul>
+                </ul>` : `<figure class="stage"><img src="/images/prod-surgical.webp" alt="" width="600" height="600" loading="lazy"></figure>`}
               </div>
             </article>
 
-            <article class="slide slide--deep" role="group" aria-roledescription="slide" aria-label="4 of 4">
+`,
+  (n, N) => `            <article class="slide slide--deep" role="group" aria-roledescription="slide" aria-label="${n} of ${N}">
               <div class="slide-text">
                 <p class="slide-pill" lang="ne">${esc(SITE.taglineNe)}</p>
                 <h2 class="slide-title">Members save 5% on eligible items</h2>
@@ -404,21 +415,37 @@ const homeHtml = layout({
                   <a class="btn btn-ghost-light" href="/login/">Sign in</a>
                 </div>
               </div>
-              <div class="slide-art" aria-hidden="true">
+${BILL ? `              <div class="slide-art" aria-hidden="true">
                 <div class="receipt">
                   <p class="receipt-title">Example bill</p>
-                  <p class="receipt-row"><span>${esc(OFFER.name)}</span><span class="num">${money(OFFER.price)}</span></p>
-                  <p class="receipt-row receipt-off"><span>Member 5%</span><span class="num">− ${money(OFFER.price - MEMBER_PRICE)}</span></p>
+                  <p class="receipt-row"><span>${esc(BILL.name)}</span><span class="num">${money(BILL.price)}</span></p>
+                  <p class="receipt-row receipt-off"><span>Member 5%</span><span class="num">− ${money(BILL.price - MEMBER_PRICE)}</span></p>
                   <p class="receipt-row receipt-total"><span>You pay</span><span class="num">${money(MEMBER_PRICE)}</span></p>
                   <p class="receipt-foot">Proposed rate, waiting for the owner's approval.</p>
                 </div>
               </div>
+` : ''}
             </article>
+`
+].filter(Boolean);
+
+const homeHtml = layout({
+  title: `${SITE.titleCaseName} (${SITE.nepaliName}) | Online Pharmacy & Surgical Store`,
+  description: `Shop medical items, surgical products, orthopedic supports, skin care, supplements, baby care, and medical devices at ${SITE.titleCaseName}, Pokhara-17, Birauta. Order via WhatsApp ${SITE.phones[0]}.`,
+  path: '/',
+  bodyClass: 'is-home',
+  content: `
+    <section class="hero" aria-label="Offers and services">
+      <div class="wrap">
+        <h1 class="sr-only">${esc(SITE.titleCaseName)} (${esc(SITE.nepaliName)}), online pharmacy and surgical store in Birauta, Pokhara</h1>
+        <div class="slider" data-slider aria-roledescription="carousel" aria-label="Offers">
+          <div class="slides" data-slides>
+${SLIDES.map((slide, i) => slide(i + 1, SLIDES.length)).join('')}
           </div>
 
           <div class="slider-bar">
             <div class="dots" role="group" aria-label="Choose a slide">
-              ${[1, 2, 3, 4].map((n) => `<button type="button" data-dot="${n - 1}" aria-label="Show slide ${n} of 4"${n === 1 ? ' aria-current="true"' : ''}></button>`).join('')}
+              ${SLIDES.map((_, i) => `<button type="button" data-dot="${i}" aria-label="Show slide ${i + 1} of ${SLIDES.length}"${i === 0 ? ' aria-current="true"' : ''}></button>`).join('')}
             </div>
             <div class="slider-ctl">
               <button type="button" data-slide-pause aria-label="Pause the slides"><svg class="ic ic-pause" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg><svg class="ic ic-play" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 5v14l11-7z"/></svg></button>
@@ -431,7 +458,7 @@ const homeHtml = layout({
         <nav class="cat-row" aria-label="Shop by category">
           ${CATEGORIES.map(
             (c) => `<a href="/shop/?cat=${encodeURIComponent(c.slug)}">
-              <img src="/images/${esc(c.image)}.webp" alt="" width="240" height="240" loading="lazy">
+              ${catPic(c, 'alt="" width="240" height="240" loading="lazy"', 'cat-tile')}
               <span>${esc(c.name)}</span>
             </a>`
           ).join('')}
@@ -624,7 +651,7 @@ const categoriesHtml = layout({
           (c) => `<div class="policy-card" style="display:grid;gap:14px;">
             <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
               <div style="display:flex;align-items:center;gap:16px;">
-                <img src="/images/${esc(c.image)}.webp" alt="${esc(c.name)}" width="72" height="72" style="width:72px;height:72px;border-radius:8px;object-fit:cover;background:var(--ice);">
+                ${catPic(c, `alt="${esc(c.name)}" width="72" height="72" style="width:72px;height:72px;border-radius:8px;object-fit:cover;background:var(--ice);"`, 'thumb-72')}
                 <div>
                   <h2 style="margin:0;color:var(--ink);font-size:20px;">${esc(c.name)}</h2>
                   <p style="margin:4px 0 0;color:var(--muted);font-size:14px;">${esc(c.shortDesc)}</p>
@@ -1068,6 +1095,8 @@ cpSync('src', `${OUT}/src`, {
   filter: (src) => !src.endsWith('.test.mjs'),
 });
 cpSync('data.js', `${OUT}/data.js`);
+// The browser code reads the catalog from here (same data the pages were built from).
+writeFileSync(`${OUT}/catalog.js`, `// Generated by build.mjs from ${CATALOG_SOURCE}. Do not edit.\nexport const CATEGORIES = ${JSON.stringify(CATEGORIES)};\nexport const PRODUCTS = ${JSON.stringify(PRODUCTS)};\n`);
 
 for (const [rel, html] of PAGES) {
   const full = `${OUT}/${rel}`;
