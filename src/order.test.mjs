@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   calculateTotals,
+  isItemDiscountEligible,
+  memberRate,
   cartFingerprint,
   stableOrderRef,
   buildWhatsAppMessage,
@@ -92,4 +94,23 @@ test('WhatsApp message includes all required fields and NEVER includes public Rx
 
   const url = whatsAppUrl(msg);
   assert.ok(url.startsWith('https://wa.me/9779867887979?text='));
+});
+
+test('a product rate set in the dashboard wins over the sample config, line by line', () => {
+  const items = [
+    { sku: 'A', name: 'A', price: 1000, qty: 1, category: 'skin-care', memberDiscountPct: 20 },
+    { sku: 'B', name: 'B', price: 1000, qty: 1, category: 'infant-formula', memberDiscountPct: 12 },
+    { sku: 'C', name: 'C', price: 1000, qty: 1, category: 'skin-care', rxRequired: true, memberDiscountPct: 0 },
+  ];
+  assert.equal(memberRate(items[0]), 0.2);
+  assert.equal(memberRate(items[1]), 0.12, 'the dashboard already applied category and Rx rules');
+  assert.equal(isItemDiscountEligible(items[2]), false);
+  const t = calculateTotals(items, { isMember: true });
+  assert.deepEqual(t.lines.map((l) => l.lineDiscount), [200, 120, 0]);
+  assert.equal(t.total, 2680);
+  assert.equal(t.discountRate, null, 'mixed rates have no single percentage');
+  const msg = buildWhatsAppMessage({ ref: 'JP-1', customer: { name: 'X', phone: '9800000000' }, fulfillment: 'pickup', address: '', totals: t, isMember: true });
+  assert.match(msg, /Member Discount: -Rs\. 320/);
+  const same = calculateTotals([items[0], { ...items[1], memberDiscountPct: 20 }], { isMember: true });
+  assert.equal(same.discountRate, 0.2);
 });

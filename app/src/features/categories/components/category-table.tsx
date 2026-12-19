@@ -1,9 +1,11 @@
 import Link from 'next/link';
 import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { EmptyState } from '@/components/empty-state';
 import type { CategoryWithSubs } from '../queries';
 
-export function CategoryTable({ categories }: { categories: CategoryWithSubs[] }) {
+export function CategoryTable({ categories, standardPct }: { categories: CategoryWithSubs[]; standardPct: number }) {
+  if (!categories.length) return <EmptyState title="No categories found" description="Change the search, or add a category." />;
   return (
     <div className="overflow-x-auto rounded-xl border border-border bg-card">
       <Table>
@@ -13,6 +15,7 @@ export function CategoryTable({ categories }: { categories: CategoryWithSubs[] }
             <TableHead>Category</TableHead>
             <TableHead>Subcategories</TableHead>
             <TableHead className="text-right">Products</TableHead>
+            <TableHead className="text-right">Member</TableHead>
             <TableHead>Website</TableHead>
           </TableRow>
         </TableHeader>
@@ -41,6 +44,9 @@ export function CategoryTable({ categories }: { categories: CategoryWithSubs[] }
                 <Link href={`/products?category=${c.id}`} className="hover:text-brand-text hover:underline">
                   {c.products}
                 </Link>
+              </TableCell>
+              <TableCell className="num text-right text-sm whitespace-nowrap">
+                {c.memberDiscountPct !== null ? `${Number(c.memberDiscountPct)}%` : <span className="text-muted-foreground">{standardPct}% standard</span>}
               </TableCell>
               <TableCell>{c.isActive ? <Badge variant="in">Shown</Badge> : <Badge variant="secondary">Hidden</Badge>}</TableCell>
             </TableRow>

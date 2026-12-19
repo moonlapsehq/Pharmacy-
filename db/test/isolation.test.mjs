@@ -101,3 +101,24 @@ test('app can write blog posts, and only known statuses are accepted', async () 
     throw Object.assign(new Error('rollback'), { rollback: true });
   }).catch((e) => { if (!e.rollback) throw e; });
 });
+
+test('member discount: one settings row the app can change, and percentages stay between 0 and 100', async () => {
+  await app.begin(async (tx) => {
+    const [s] = await tx`select member_discount_pct::float as pct, member_discount_on_rx as rx from jaimini.settings`;
+    assert.equal(s.pct, 5);
+    assert.equal(s.rx, false);
+    await tx`update jaimini.settings set member_discount_pct = 10`;
+    await assert.rejects(tx.savepoint((sp) => sp`insert into jaimini.settings (id) values (false)`), (e) => e.code === '23514');
+    await assert.rejects(tx.savepoint((sp) => sp`update jaimini.settings set member_discount_pct = 101`), (e) => e.code === '23514');
+    await assert.rejects(tx.savepoint((sp) => sp`update jaimini.categories set member_discount_pct = -1`), (e) => e.code === '23514');
+    await assert.rejects(tx.savepoint((sp) => sp`update jaimini.products set member_discount_pct = 150`), (e) => e.code === '23514');
+    const [f] = await tx`select member_discount_pct::float as pct from jaimini.categories where slug = 'infant-formula'`;
+    assert.equal(f.pct, 0, 'infant formula keeps its no-discount rule');
+    throw Object.assign(new Error('rollback'), { rollback: true });
+  }).catch((e) => { if (!e.rollback) throw e; });
+});
+
+test('product search has a trigram index, so it stays fast at 1 lakh products', async () => {
+  const rows = await admin`select indexname from pg_indexes where schemaname = 'jaimini' and tablename = 'products' and indexdef ilike '%gin_trgm_ops%'`;
+  assert.ok(rows.length >= 1, 'expected a trigram index on products');
+});

@@ -32,3 +32,10 @@ test('blog posts: status changes read as steps, edits never dump the post body',
   assert.equal(edited, 'Edited blog post "Winter skin care" (text, labels)');
   assert.equal(describe(row('DELETE', post, null)), 'Deleted blog post "Winter skin care" for good');
 });
+
+test('member discount changes read as sentences', () => {
+  assert.equal(describe(row({ tableName: 'settings', before: { member_discount_pct: '5.00', member_discount_on_rx: false }, after: { member_discount_pct: '10.00', member_discount_on_rx: false } })), 'Changed the standard member discount: 5% → 10%');
+  assert.equal(describe(row({ tableName: 'settings', before: { member_discount_pct: '10.00', member_discount_on_rx: false }, after: { member_discount_pct: '10.00', member_discount_on_rx: true } })), 'Prescription medicines now get the member discount');
+  assert.equal(describe(row({ tableName: 'categories', before: { name: 'Skin Care', member_discount_pct: null }, after: { name: 'Skin Care', member_discount_pct: '12.00' } })), 'Changed category "Skin Care": member discount: standard → 12%');
+  assert.equal(describe(row({ tableName: 'products', before: { name: 'Gauze', discount_eligible: true, member_discount_pct: '8.00' }, after: { name: 'Gauze', discount_eligible: false, member_discount_pct: null } })), 'Changed product "Gauze": member discount: 8% → none');
+});

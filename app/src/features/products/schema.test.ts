@@ -47,3 +47,40 @@ test('list filters from the URL fall back to safe defaults', () => {
   assert.equal(productListHref({ q: 'para', status: 'all', page: 1 }), '/products?q=para');
   assert.equal(productListHref({ status: 'no-photo', page: 3 }), '/products?status=no-photo&page=3');
 });
+
+test('member discount on a product: empty = standard, 0–100 with up to 2 decimals', () => {
+  assert.equal(ProductInput.parse({ ...base, memberDiscountPct: '' }).memberDiscountPct, null);
+  assert.equal(ProductInput.parse({ ...base, memberDiscountPct: '12.5' }).memberDiscountPct, '12.5');
+  assert.equal(ProductInput.parse({ ...base, memberDiscountPct: '15%' }).memberDiscountPct, '15');
+  assert.equal(ProductInput.parse({ ...base, memberDiscountPct: 0 }).memberDiscountPct, '0');
+  for (const bad of ['101', '-1', 'ten', '1.234']) assert.equal(ProductInput.safeParse({ ...base, memberDiscountPct: bad }).success, false, bad);
+  assert.equal(ProductInput.parse({ ...base, discountEligible: false, memberDiscountPct: '20' }).memberDiscountPct, null, '"no discount" clears a custom %');
+});
+
+const CAT = '7d3f1c2e-8a4b-4c5d-9e6f-1a2b3c4d5e6f';
+const SUB = '1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
+
+test('product list: subcategory, price range, marks, sorting and page size come from the URL', () => {
+  const q = ProductListQuery.parse({ category: CAT, sub: SUB, min: '100', max: '500', flag: 'featured', sort: 'price', size: '100', page: '5000' });
+  assert.deepEqual(
+    { sub: q.sub, min: q.min, max: q.max, flag: q.flag, sort: q.sort, size: q.size, page: q.page },
+    { sub: SUB, min: 100, max: 500, flag: 'featured', sort: 'price', size: 100, page: 5000 }
+  );
+  const bad = ProductListQuery.parse({ sub: 'x', min: '-5', max: 'lots', flag: 'nope', sort: 'random', size: '7', page: '0' });
+  assert.deepEqual({ sub: bad.sub, min: bad.min, max: bad.max, flag: bad.flag, sort: bad.sort, size: bad.size, page: bad.page }, { sub: undefined, min: undefined, max: undefined, flag: undefined, sort: 'recent', size: 50, page: 1 });
+  const swapped = ProductListQuery.parse({ min: '900', max: '100' });
+  assert.deepEqual([swapped.min, swapped.max], [100, 900], 'a reversed range is turned around');
+});
+
+test('product list links keep every filter and leave out defaults', () => {
+  const q = ProductListQuery.parse({ q: 'mask', category: CAT, sub: SUB, min: '10', max: '99', flag: 'offer', sort: 'name', size: '25', page: '3' });
+  const href = productListHref(q);
+  assert.deepEqual(ProductListQuery.parse(Object.fromEntries(new URL(href, 'http://x').searchParams)), q);
+  assert.equal(productListHref(ProductListQuery.parse({})), '/products');
+});
+
+test('an empty filter form (blank price boxes, "Anything") filters nothing', () => {
+  const q = ProductListQuery.parse({ q: '', category: '', sub: '', min: '', max: '', flag: '', status: 'all', sort: 'recent', size: '50' });
+  assert.deepEqual([q.min, q.max, q.flag, q.sub, q.category], [undefined, undefined, undefined, undefined, undefined]);
+  assert.equal(productListHref(q), '/products');
+});

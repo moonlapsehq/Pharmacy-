@@ -11,6 +11,9 @@ import { ProductFilters } from '@/features/products/components/product-filters';
 import { ProductTable } from '@/features/products/components/product-table';
 import { productImageUrl } from '@/features/products/photos';
 import { listProducts } from '@/features/products/queries';
+import { getDiscountRules } from '@/features/discounts/queries';
+import { discountSource, memberDiscountPct } from '@/features/discounts/rules';
+import { showing } from '@/lib/pages';
 import { ProductListQuery, productListHref } from '@/features/products/schema';
 import { PublishCard } from '@/features/publish/components/publish-card';
 import { publishStatus } from '@/features/publish/queries';
@@ -22,7 +25,7 @@ export const metadata: Metadata = { title: 'Products' };
 export default async function ProductsPage({ searchParams }: PageProps<'/products'>) {
   const me = await requireStaff('products.edit');
   const query = ProductListQuery.parse(await searchParams);
-  const [{ rows, total, pages }, categories, publish] = await Promise.all([listProducts(query), categoryOptions(), publishStatus()]);
+  const [{ rows, total, pages }, categories, publish, rules] = await Promise.all([listProducts(query), categoryOptions(), publishStatus(), getDiscountRules()]);
 
   return (
     <div className="grid gap-6">
@@ -43,7 +46,7 @@ export default async function ProductsPage({ searchParams }: PageProps<'/product
         }
       />
       <PublishCard {...publish} />
-      <ProductFilters query={query} categories={categories} />
+      <ProductFilters key={productListHref(query)} query={query} categories={categories} />
       <ProductTable
         archivedView={query.status === 'archived'}
         rows={rows.map((r) => ({
@@ -52,6 +55,10 @@ export default async function ProductsPage({ searchParams }: PageProps<'/product
           name: r.name,
           brand: r.brand,
           category: r.category,
+          subcategory: r.subcategory,
+          featured: r.featured,
+          discount: memberDiscountPct(r, r.categoryDiscountPct, rules),
+          discountFrom: discountSource(r, r.categoryDiscountPct),
           price: r.price,
           mrp: r.mrp,
           published: r.published,
@@ -61,7 +68,7 @@ export default async function ProductsPage({ searchParams }: PageProps<'/product
           photo: r.photo ? productImageUrl(env.SUPABASE_URL, r.photo, 600) : null,
         }))}
       />
-      <Pagination page={query.page} pages={pages} hasNext={query.page < pages} href={(page) => productListHref({ ...query, page })} />
+      <Pagination page={query.page} pages={pages} hasNext={query.page < pages} href={(page) => productListHref({ ...query, page })} summary={showing(query.page, query.size, total)} />
     </div>
   );
 }

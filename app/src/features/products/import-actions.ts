@@ -94,6 +94,8 @@ export async function importProducts(form: FormData, apply: boolean): Promise<Im
       specialOffer: flags.specialOffer ?? current?.specialOffer ?? false,
       rxRequired: flags.rxRequired ?? current?.rxRequired ?? false,
       discountEligible: flags.discountEligible ?? current?.discountEligible ?? true,
+      // Empty = the standard (or category) rate; a missing column keeps what the product has.
+      memberDiscountPct: keep('member_discount_pct', r.member_discount_pct ?? '', current?.memberDiscountPct ?? null, null),
     };
     const parsed = ProductInput.safeParse(input);
     if (!parsed.success) {
@@ -126,6 +128,7 @@ export async function importProducts(form: FormData, apply: boolean): Promise<Im
             price: ex('price'), mrp: ex('mrp'), shortDesc: ex('short_desc'), usage: ex('usage'), storage: ex('storage'), complianceNote: ex('compliance_note'),
             published: ex('published'), featured: ex('featured'), bestseller: ex('bestseller'), newArrival: ex('new_arrival'),
             specialOffer: ex('special_offer'), rxRequired: ex('rx_required'), discountEligible: ex('discount_eligible'),
+            memberDiscountPct: ex('member_discount_pct'),
           },
         });
     }

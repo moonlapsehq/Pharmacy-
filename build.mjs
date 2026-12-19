@@ -3,11 +3,16 @@
 import { mkdirSync, writeFileSync, cpSync } from 'node:fs';
 import { SITE, DISCOUNT_CONFIG, SERVICES, FAQ, POLICIES } from './data.js';
 import { loadCatalog } from './catalog.mjs';
-import { money, whatsAppUrl, isItemDiscountEligible } from './src/order.js';
+import { money, whatsAppUrl, isItemDiscountEligible, memberRate, pctLabel } from './src/order.js';
 import { productCard, productMedia, hasPrice } from './src/card.js';
 import { renderPost, postText, readingMinutes } from './src/blog-render.js';
 
-const { CATEGORIES, PRODUCTS, POSTS, source: CATALOG_SOURCE } = await loadCatalog();
+const { CATEGORIES, PRODUCTS, POSTS, MEMBER_PCT, source: CATALOG_SOURCE } = await loadCatalog();
+// The standard member discount: set in the dashboard, else the sample rate in data.js.
+const STD_PCT = MEMBER_PCT ?? +(DISCOUNT_CONFIG.rate * 100).toFixed(2);
+const PCT = `${STD_PCT}%`;
+// FAQ and policy text in data.js is written with the sample 5%; show the real rate instead.
+const withPct = (s) => s.replace(/(?<!\d)5%/g, PCT);
 console.log(`catalog: ${PRODUCTS.length} products, ${CATEGORIES.length} categories, ${POSTS.length} blog posts from ${CATALOG_SOURCE}`);
 
 const OUT = 'dist';
@@ -333,7 +338,7 @@ const OFFER_POINTS = OFFER?.sku === 'JP-DEV-001'
 const SURGICAL = PRODUCTS.filter((p) => p.category === 'surgical-products' && p.img).slice(0, 3);
 // The member slide's example bill uses a real product and its real price.
 const BILL = (OFFER && isItemDiscountEligible(OFFER, DISCOUNT_CONFIG) ? OFFER : null) || PRODUCTS.find((p) => hasPrice(p) && p.price > 0 && isItemDiscountEligible(p, DISCOUNT_CONFIG)) || null;
-const MEMBER_PRICE = BILL ? Math.round(BILL.price * (1 - DISCOUNT_CONFIG.rate)) : 0;
+const MEMBER_PRICE = BILL ? Math.round(BILL.price * (1 - memberRate(BILL))) : 0;
 const SHELVES = [
   ['featured', 'Featured', 'home-featured-grid', PRODUCTS.filter((p) => p.featured).slice(0, 8)],
   ['offers', 'On offer', 'home-offers-grid', PRODUCTS.filter((p) => p.specialOffer).slice(0, 4)],
@@ -426,7 +431,7 @@ const SLIDES = [
   (n, N) => `            <article class="slide slide--deep" role="group" aria-roledescription="slide" aria-label="${n} of ${N}">
               <div class="slide-text">
                 <p class="slide-pill" lang="ne">${esc(SITE.taglineNe)}</p>
-                <h2 class="slide-title">Members save 5% on eligible items</h2>
+                <h2 class="slide-title">Members save ${PCT} on eligible items</h2>
                 <ul class="slide-list">
                   <li>${ic('i-check')}Free to join</li>
                   <li>${ic('i-check')}Discount comes off by itself in the cart</li>
@@ -441,7 +446,7 @@ ${BILL ? `              <div class="slide-art" aria-hidden="true">
                 <div class="receipt">
                   <p class="receipt-title">Example bill</p>
                   <p class="receipt-row"><span>${esc(BILL.name)}</span><span class="num">${money(BILL.price)}</span></p>
-                  <p class="receipt-row receipt-off"><span>Member 5%</span><span class="num">− ${money(BILL.price - MEMBER_PRICE)}</span></p>
+                  <p class="receipt-row receipt-off"><span>Member ${pctLabel(memberRate(BILL))}</span><span class="num">− ${money(BILL.price - MEMBER_PRICE)}</span></p>
                   <p class="receipt-row receipt-total"><span>You pay</span><span class="num">${money(MEMBER_PRICE)}</span></p>
                   <p class="receipt-foot">Proposed rate, waiting for the owner's approval.</p>
                 </div>
@@ -620,7 +625,7 @@ const shopHtml = layout({
             <option value="offers">Special Offers</option>
             <option value="bestseller">Best Sellers</option>
             <option value="new">New Arrivals</option>
-            <option value="member">5% Member Eligible</option>
+            <option value="member">${PCT} Member Eligible</option>
             <option value="rx">Prescription Required</option>
           </select>
           <label class="sr-only" for="filter-sort">Sort products</label>
@@ -712,14 +717,14 @@ const categoriesHtml = layout({
 // --- 5. SHOPPING CART PAGE ---
 const cartHtml = layout({
   title: `Shopping Cart | ${SITE.titleCaseName}`,
-  description: 'Review your selected pharmacy items, update quantities, preview 5% Member Discounts, and proceed to WhatsApp Checkout.',
+  description: `Review your selected pharmacy items, update quantities, preview ${PCT} Member Discounts, and proceed to WhatsApp Checkout.`,
   path: '/cart/',
   content: `
     <section class="page-head">
       <div class="wrap">
         ${crumbsNav([['Home', '/'], ['Shopping Cart', '/cart/']])}
         <h1 class="sec-title">Shopping Cart</h1>
-        <p class="sec-sub">Adjust quantities or preview Guest vs. 5% Member pricing before preparing your WhatsApp order.</p>
+        <p class="sec-sub">Adjust quantities or preview Guest vs. ${PCT} Member pricing before preparing your WhatsApp order.</p>
       </div>
     </section>
     <section class="sec">
@@ -750,7 +755,7 @@ const checkoutHtml = layout({
 // --- 7. LOGIN PAGE ---
 const loginHtml = layout({
   title: `Customer Login | ${SITE.titleCaseName}`,
-  description: 'Log in to your Jaimini Pharmacy customer account to view order history and apply the proposed 5% Member Discount on eligible products.',
+  description: `Log in to your Jaimini Pharmacy customer account to view order history and apply the proposed ${PCT} Member Discount on eligible products.`,
   path: '/login/',
   content: `
     <section class="page-head">
@@ -801,7 +806,7 @@ const loginHtml = layout({
             <h2 class="sec-title" style="font-size:24px;">JOIN JAIMINI PHARMACY &amp; ENJOY EXTRA DISCOUNTS!</h2>
             <p style="margin:10px 0 14px;color:#E2ECFC;">Create your FREE account and receive an additional discount on eligible products.</p>
             <ul style="margin:0;padding-left:18px;color:#DCE8FC;display:grid;gap:6px;font-size:14px;">
-              <li>Proposed 5% automatic discount on eligible healthcare &amp; surgical items.</li>
+              <li>Proposed ${PCT} automatic discount on eligible healthcare &amp; surgical items.</li>
               <li>Faster repeat checkout and saved Order History.</li>
               <li>Restricted &amp; prescription items remain excluded per Nepalese regulations.</li>
             </ul>
@@ -854,7 +859,7 @@ const registerHtml = layout({
             <h2 class="sec-title" style="font-size:24px;">JOIN JAIMINI PHARMACY &amp; ENJOY EXTRA DISCOUNTS!</h2>
             <p style="margin:10px 0 0;color:#E2ECFC;">Create your FREE account and receive an additional discount on eligible products.</p>
           </div>
-          <p style="margin:0;font-size:13.5px;color:#CFE1FF;">Note: The proposed 5% member discount applies once per eligible item and excludes prescription-only medicines and regulated infant nutrition. Subject to final owner approval and Nepalese DDA compliance.</p>
+          <p style="margin:0;font-size:13.5px;color:#CFE1FF;">Note: The proposed ${PCT} member discount applies once per eligible item and excludes prescription-only medicines and regulated infant nutrition. Subject to final owner approval and Nepalese DDA compliance.</p>
         </div>
       </div>
     </section>
@@ -1043,7 +1048,7 @@ const contactHtml = layout({
 // --- 13. FAQ PAGE ---
 const faqHtml = layout({
   title: `Frequently Asked Questions | ${SITE.titleCaseName}`,
-  description: 'Answers about WhatsApp orders, Pending Confirmation status, Member 5% discounts, private prescription uploads, and delivery/pickup.',
+  description: `Answers about WhatsApp orders, Pending Confirmation status, Member ${PCT} discounts, private prescription uploads, and delivery/pickup.`,
   path: '/faq/',
   content: `
     <section class="page-head">
@@ -1058,8 +1063,8 @@ const faqHtml = layout({
         <div class="faq-list">
           ${FAQ.map(
             (item, idx) => `<details class="faq-item"${idx === 0 ? ' open' : ''}>
-              <summary><span>${esc(item.q)}</span><span aria-hidden="true">+</span></summary>
-              <p>${esc(item.a)}</p>
+              <summary><span>${esc(withPct(item.q))}</span><span aria-hidden="true">+</span></summary>
+              <p>${esc(withPct(item.a))}</p>
             </details>`
           ).join('')}
         </div>
@@ -1089,7 +1094,7 @@ function renderPolicyPage(policy, path) {
               .map(
                 (s) => `<article class="policy-card">
                   <h2>${esc(s.heading)}</h2>
-                  <p>${esc(s.body)}</p>
+                  <p>${esc(withPct(s.body))}</p>
                 </article>`
               )
               .join('')}
@@ -1232,7 +1237,7 @@ cpSync('src', `${OUT}/src`, {
 });
 cpSync('data.js', `${OUT}/data.js`);
 // The browser code reads the catalog from here (same data the pages were built from).
-writeFileSync(`${OUT}/catalog.js`, `// Generated by build.mjs from ${CATALOG_SOURCE}. Do not edit.\nexport const CATEGORIES = ${JSON.stringify(CATEGORIES)};\nexport const PRODUCTS = ${JSON.stringify(PRODUCTS)};\n`);
+writeFileSync(`${OUT}/catalog.js`, `// Generated by build.mjs from ${CATALOG_SOURCE}. Do not edit.\nexport const CATEGORIES = ${JSON.stringify(CATEGORIES)};\nexport const PRODUCTS = ${JSON.stringify(PRODUCTS)};\nexport const MEMBER_PCT = ${JSON.stringify(STD_PCT)};\n`);
 
 for (const [rel, html] of PAGES) {
   const full = `${OUT}/${rel}`;

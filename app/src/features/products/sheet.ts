@@ -7,7 +7,7 @@ import { FLAGS, type Flag } from './schema';
 // The CSV/Excel layout for importing and exporting products. Export → edit in Excel → import works.
 export const COLUMNS = [
   'sku', 'name', 'category', 'subcategory', 'brand', 'pack', 'price', 'mrp',
-  ...FLAGS, 'short_desc', 'usage', 'storage', 'compliance_note',
+  ...FLAGS, 'member_discount_pct', 'short_desc', 'usage', 'storage', 'compliance_note',
 ] as const;
 export type Column = (typeof COLUMNS)[number];
 export const REQUIRED: Column[] = ['sku', 'name', 'category'];

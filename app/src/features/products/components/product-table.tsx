@@ -16,6 +16,11 @@ export type ProductRow = {
   name: string;
   brand: string | null;
   category: string;
+  subcategory: string | null;
+  featured: boolean;
+  /** Member discount in percent, and where it comes from. */
+  discount: number;
+  discountFrom: 'none' | 'product' | 'category' | 'standard';
   price: string | null;
   mrp: string | null;
   published: boolean;
@@ -24,6 +29,8 @@ export type ProductRow = {
   offer: boolean;
   photo: string | null;
 };
+
+const DISCOUNT_FROM = { none: 'turned off', product: 'own rate', category: 'category', standard: 'standard' } as const;
 
 const BULK: Record<StateOp, { label: string; done: string }> = {
   publish: { label: 'Show on website', done: 'now on the website' },
@@ -75,6 +82,7 @@ export function ProductTable({ rows, archivedView }: { rows: ProductRow[]; archi
               <TableHead>Product</TableHead>
               <TableHead>Category</TableHead>
               <TableHead className="text-right">Price</TableHead>
+              <TableHead className="text-right">Member</TableHead>
               <TableHead>Status</TableHead>
             </TableRow>
           </TableHeader>
@@ -103,13 +111,20 @@ export function ProductTable({ rows, archivedView }: { rows: ProductRow[]; archi
                     {r.brand ? ` · ${r.brand}` : ''}
                   </p>
                 </TableCell>
-                <TableCell className="text-sm text-ink-2">{r.category}</TableCell>
+                <TableCell className="text-sm text-ink-2">
+                  {r.category}
+                  {r.subcategory && <p className="text-xs text-muted-foreground">{r.subcategory}</p>}
+                </TableCell>
                 <TableCell className="num text-right text-sm font-medium whitespace-nowrap">
                   {formatRs(r.price) ?? <span className="font-normal text-due">No price</span>}
                   {r.mrp && r.mrp !== r.price && <p className="text-xs font-normal text-muted-foreground line-through">{formatRs(r.mrp)}</p>}
                 </TableCell>
+                <TableCell className="num text-right text-sm whitespace-nowrap">
+                  {r.discount ? `${r.discount}%` : <span className="text-muted-foreground">None</span>}
+                  <p className="text-xs text-muted-foreground">{r.rx && !r.discount && (r.discountFrom === 'standard' || r.discountFrom === 'category') ? 'prescription' : DISCOUNT_FROM[r.discountFrom]}</p>
+                </TableCell>
                 <TableCell>
-                  <ProductStatus archived={r.archived} published={r.published} rx={r.rx} offer={r.offer} />
+                  <ProductStatus archived={r.archived} published={r.published} rx={r.rx} offer={r.offer} featured={r.featured} />
                 </TableCell>
               </TableRow>
             ))}

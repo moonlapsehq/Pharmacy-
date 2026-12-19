@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { Check, Pencil, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -51,7 +52,9 @@ export function SubcategoryList({ categoryId, categoryName, subcategories }: { c
                 <li key={s.id} className="flex items-center gap-2 px-3 py-2">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium">{s.name}</span>
-                    <span className="block text-xs text-muted-foreground">{plural(s.products, 'product')}</span>
+                    <Link href={`/products?category=${categoryId}&sub=${s.id}`} className="block text-xs text-muted-foreground hover:text-brand-text hover:underline">
+                      {plural(s.products, 'product')}
+                    </Link>
                   </span>
                   <Button size="sm" variant="ghost" disabled={pending} onClick={() => setEditing({ id: s.id, name: s.name })} aria-label={`Rename ${s.name}`}>
                     <Pencil />

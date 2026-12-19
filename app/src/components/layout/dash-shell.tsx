@@ -1,5 +1,5 @@
 'use client';
-import { ChevronDown, FolderTree, LayoutDashboard, LogOut, Menu, Newspaper, Package, ScrollText, UserRound, Users, X } from 'lucide-react';
+import { ChevronDown, FolderTree, LayoutDashboard, LogOut, Menu, Newspaper, Package, ScrollText, UserRound, Users, X, BadgePercent } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -8,7 +8,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 import { signOut } from '@/features/auth/auth-client';
 import { cn } from '@/lib/utils';
 
-const ICONS = { overview: LayoutDashboard, products: Package, categories: FolderTree, blog: Newspaper, staff: Users, activity: ScrollText };
+const ICONS = { overview: LayoutDashboard, products: Package, categories: FolderTree, discounts: BadgePercent, blog: Newspaper, staff: Users, activity: ScrollText };
 export type NavItem = { href: string; label: string; icon: keyof typeof ICONS; group?: string };
 
 /** Consecutive items with the same group, in order. */

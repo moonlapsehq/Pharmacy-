@@ -9,13 +9,14 @@ import { SwitchRow } from '@/components/ui/switch-row';
 import type { CategoryOption } from '@/features/categories/queries';
 import { useAction } from '@/hooks/use-action';
 import { fieldCls } from '@/lib/ui';
+import { DiscountChoice, type DiscountMode } from '@/features/discounts/components/discount-choice';
+import { memberDiscountPct, type DiscountRules } from '@/features/discounts/rules';
 import { saveProduct } from '../actions';
 import { EMPTY_PRODUCT, FLAG_LABEL, type ProductFormValues } from '../schema';
 
 const FLAG_FIELDS = [
   ['published', FLAG_LABEL.published, 'Customers can see and order it'],
   ['rxRequired', FLAG_LABEL.rx_required, 'Customer must upload a prescription'],
-  ['discountEligible', FLAG_LABEL.discount_eligible, 'Members get their discount on it'],
   ['specialOffer', FLAG_LABEL.special_offer, 'Shown in the offers section'],
   ['featured', FLAG_LABEL.featured, 'Shown on the home page'],
   ['bestseller', FLAG_LABEL.bestseller, 'Marked as a best seller'],
@@ -26,18 +27,29 @@ const selectCls = `${fieldCls} h-10 w-full`;
 const areaCls = `${fieldCls} w-full py-2.5`;
 
 /** Add (no id) or edit a product. Archived products open read-only. */
-export function ProductForm({ id, initial, categories, readOnly }: { id?: string; initial?: ProductFormValues; categories: CategoryOption[]; readOnly?: boolean }) {
+export function ProductForm({ id, initial, categories, rules, readOnly }: { id?: string; initial?: ProductFormValues; categories: CategoryOption[]; rules: DiscountRules; readOnly?: boolean }) {
   const [v, setV] = useState<ProductFormValues>(initial ?? EMPTY_PRODUCT);
+  const [mode, setMode] = useState<DiscountMode>(!v.discountEligible ? 'none' : v.memberDiscountPct !== '' ? 'custom' : 'standard');
   const [error, setError] = useState<string | null>(null);
   const { pending, run } = useAction();
   const router = useRouter();
   const set = <K extends keyof ProductFormValues>(k: K, val: ProductFormValues[K]) => setV((old) => ({ ...old, [k]: val }));
-  const subs = categories.find((c) => c.id === v.categoryId)?.subcategories ?? [];
+  const category = categories.find((c) => c.id === v.categoryId);
+  const subs = category?.subcategories ?? [];
+  const categoryPct = category?.memberDiscountPct ?? null;
+  // What members get with "Standard": the category's rate if it has one, else the standard rate.
+  const inheritedPct = memberDiscountPct({ discountEligible: true, memberDiscountPct: null, rxRequired: v.rxRequired }, categoryPct, rules);
+  const inherited =
+    v.rxRequired && !rules.onRx
+      ? 'None: prescription medicines get no member discount (change it in Member discount)'
+      : `${inheritedPct}% off, ${categoryPct !== null ? `the ${category!.name} rate` : 'the standard rate'}`;
 
   function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    run(() => saveProduct(id ?? null, { ...v, price: v.price || null, mrp: v.mrp || null }), {
+    if (mode === 'custom' && v.memberDiscountPct.trim() === '') return setError('Enter the member discount %, or choose Standard.');
+    const discount = { discountEligible: mode !== 'none', memberDiscountPct: mode === 'custom' ? v.memberDiscountPct : '' };
+    run(() => saveProduct(id ?? null, { ...v, ...discount, price: v.price || null, mrp: v.mrp || null }), {
       success: id ? 'Saved.' : 'Product added. Now add photos.',
       onError: setError,
       refresh: !!id,
@@ -144,6 +156,27 @@ export function ProductForm({ id, initial, categories, readOnly }: { id?: string
             {FLAG_FIELDS.map(([k, label, hint]) => (
               <SwitchRow key={k} label={label} hint={hint} checked={v[k]} onChange={(c) => set(k, c)} disabled={readOnly} />
             ))}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Member discount</CardTitle>
+            <CardDescription>Signed-in members get this off the selling price.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <DiscountChoice
+              name="discount"
+              allowNone
+              mode={mode}
+              pct={v.memberDiscountPct}
+              inherited={inherited}
+              disabled={readOnly}
+              onChange={(m, pct) => {
+                setMode(m);
+                set('memberDiscountPct', pct);
+              }}
+            />
           </CardContent>
         </Card>
 

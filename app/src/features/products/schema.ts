@@ -36,6 +36,22 @@ const money = z
     return s;
   });
 
+/** A percentage 0–100 (up to 2 decimals); empty means "not set". */
+export const percent = z
+  .union([z.string(), z.number()])
+  .nullable()
+  .optional()
+  .transform((v, ctx) => {
+    if (v === null || v === undefined) return null;
+    const s = String(v).replace('%', '').trim();
+    if (s === '') return null;
+    if (!/^\d{1,3}(\.\d{1,2})?$/.test(s) || Number(s) > 100) {
+      ctx.addIssue({ code: 'custom', message: `"${String(v)}" is not a percentage from 0 to 100.` });
+      return z.NEVER;
+    }
+    return String(Number(s));
+  });
+
 export const FLAGS = ['published', 'featured', 'bestseller', 'new_arrival', 'special_offer', 'rx_required', 'discount_eligible'] as const;
 export type Flag = (typeof FLAGS)[number];
 export const FLAG_LABEL: Record<Flag, string> = {
@@ -69,8 +85,11 @@ export const ProductInput = z
     specialOffer: z.boolean(),
     rxRequired: z.boolean(),
     discountEligible: z.boolean(),
+    memberDiscountPct: percent,
   })
-  .refine((p) => p.mrp === null || p.price === null || Number(p.mrp) >= Number(p.price), { message: 'MRP must be the same as or higher than the selling price.', path: ['mrp'] });
+  .refine((p) => p.mrp === null || p.price === null || Number(p.mrp) >= Number(p.price), { message: 'MRP must be the same as or higher than the selling price.', path: ['mrp'] })
+  // "No member discount" wins: a custom % left behind would only confuse.
+  .transform((p) => (p.discountEligible ? p : { ...p, memberDiscountPct: null }));
 
 export type ProductInput = z.input<typeof ProductInput>;
 export type ProductData = z.output<typeof ProductInput>;
@@ -99,12 +118,14 @@ export type ProductFormValues = {
   specialOffer: boolean;
   rxRequired: boolean;
   discountEligible: boolean;
+  /** '' = the standard (or category) rate. */
+  memberDiscountPct: string;
 };
 
 export const EMPTY_PRODUCT: ProductFormValues = {
   sku: '', name: '', brand: '', categoryId: '', subcategoryId: null, pack: '', price: '', mrp: '',
   shortDesc: '', usage: '', storage: '', complianceNote: '',
-  published: false, featured: false, bestseller: false, newArrival: false, specialOffer: false, rxRequired: false, discountEligible: true,
+  published: false, featured: false, bestseller: false, newArrival: false, specialOffer: false, rxRequired: false, discountEligible: true, memberDiscountPct: '',
 };
 
 type Nullable<T> = { [K in keyof T]: T[K] extends string ? string | null : T[K] };
@@ -114,6 +135,7 @@ export function toFormValues(p: Nullable<Omit<ProductFormValues, 'subcategoryId'
     ...p,
     sku: s(p.sku), name: s(p.name), brand: s(p.brand), categoryId: s(p.categoryId), pack: s(p.pack), price: s(p.price), mrp: s(p.mrp),
     shortDesc: s(p.shortDesc), usage: s(p.usage), storage: s(p.storage), complianceNote: s(p.complianceNote),
+    memberDiscountPct: p.memberDiscountPct === null ? '' : String(Number(p.memberDiscountPct)),
   };
 }
 
@@ -129,12 +151,44 @@ export const PRODUCT_STATUSES = [
 ] as const;
 export type ProductStatus = (typeof PRODUCT_STATUSES)[number]['value'];
 
-export const ProductListQuery = z.object({
-  q: z.string().trim().max(100).optional().catch(undefined),
-  category: z.uuid().optional().catch(undefined),
-  status: z.enum(PRODUCT_STATUSES.map((s) => s.value) as [ProductStatus, ...ProductStatus[]]).catch('all'),
-  page: z.coerce.number().int().min(1).max(1000).catch(1),
-});
+export const PRODUCT_MARKS = [
+  { value: 'featured', label: 'Featured' },
+  { value: 'offer', label: 'On offer' },
+  { value: 'bestseller', label: 'Best seller' },
+  { value: 'new', label: 'New arrival' },
+  { value: 'rx', label: 'Needs prescription' },
+  { value: 'custom-discount', label: 'Own member discount' },
+  { value: 'no-discount', label: 'No member discount' },
+] as const;
+export type ProductMark = (typeof PRODUCT_MARKS)[number]['value'];
+
+export const PRODUCT_SORTS = [
+  { value: 'recent', label: 'Recently changed' },
+  { value: 'created', label: 'Newest added' },
+  { value: 'name', label: 'Name A–Z' },
+  { value: 'name-desc', label: 'Name Z–A' },
+  { value: 'price', label: 'Price: low to high' },
+  { value: 'price-desc', label: 'Price: high to low' },
+] as const;
+export type ProductSort = (typeof PRODUCT_SORTS)[number]['value'];
+export const PAGE_SIZES = [25, 50, 100] as const;
+
+const rupees = z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().min(0).max(9_999_999).optional()).catch(undefined);
+
+export const ProductListQuery = z
+  .object({
+    q: z.string().trim().max(100).optional().catch(undefined),
+    category: z.uuid().optional().catch(undefined),
+    sub: z.uuid().optional().catch(undefined),
+    min: rupees,
+    max: rupees,
+    flag: z.enum(PRODUCT_MARKS.map((m) => m.value) as [ProductMark, ...ProductMark[]]).optional().catch(undefined),
+    status: z.enum(PRODUCT_STATUSES.map((s) => s.value) as [ProductStatus, ...ProductStatus[]]).catch('all'),
+    sort: z.enum(PRODUCT_SORTS.map((s) => s.value) as [ProductSort, ...ProductSort[]]).catch('recent'),
+    size: z.coerce.number().pipe(z.union(PAGE_SIZES.map((n) => z.literal(n)) as [z.ZodLiteral<25>, z.ZodLiteral<50>, z.ZodLiteral<100>])).catch(50),
+    page: z.coerce.number().int().min(1).max(1_000_000).catch(1),
+  })
+  .transform((f) => (f.min !== undefined && f.max !== undefined && f.min > f.max ? { ...f, min: f.max, max: f.min } : f));
 export type ProductListQuery = z.output<typeof ProductListQuery>;
 
 /** The list URL for a set of filters (default values are left out). */
@@ -142,7 +196,13 @@ export function productListHref(f: Partial<ProductListQuery>) {
   const u = new URLSearchParams();
   if (f.q) u.set('q', f.q);
   if (f.category) u.set('category', f.category);
+  if (f.sub) u.set('sub', f.sub);
+  if (f.min !== undefined) u.set('min', String(f.min));
+  if (f.max !== undefined) u.set('max', String(f.max));
+  if (f.flag) u.set('flag', f.flag);
   if (f.status && f.status !== 'all') u.set('status', f.status);
+  if (f.sort && f.sort !== 'recent') u.set('sort', f.sort);
+  if (f.size && f.size !== 50) u.set('size', String(f.size));
   if (f.page && f.page > 1) u.set('page', String(f.page));
   return `/products${u.size ? `?${u}` : ''}`;
 }

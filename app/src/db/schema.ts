@@ -1,29 +1,18 @@
-import { pgTable, pgSchema, uniqueIndex, unique, pgPolicy, check, uuid, text, integer, boolean, timestamp, foreignKey, index, numeric, jsonb, bigint } from "drizzle-orm/pg-core"
+import { pgTable, pgSchema, pgPolicy, check, boolean, numeric, timestamp, foreignKey, unique, uuid, text, integer, uniqueIndex, index, jsonb, bigint } from "drizzle-orm/pg-core"
 import { sql } from "drizzle-orm"
 
 export const jaimini = pgSchema("jaimini");
 
 
-export const categoriesInJaimini = jaimini.table("categories", {
-	id: uuid().defaultRandom().primaryKey().notNull(),
-	slug: text().notNull(),
-	name: text().notNull(),
-	nameNe: text("name_ne"),
-	description: text(),
-	imagePath: text("image_path"),
-	sort: integer().default(0).notNull(),
-	isActive: boolean("is_active").default(true).notNull(),
-	createdAt: timestamp("created_at", { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+export const settingsInJaimini = jaimini.table("settings", {
+	id: boolean().default(true).primaryKey().notNull(),
+	memberDiscountPct: numeric("member_discount_pct", { precision: 5, scale:  2 }).default('5').notNull(),
+	memberDiscountOnRx: boolean("member_discount_on_rx").default(false).notNull(),
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
 }, (table) => [
-	uniqueIndex("categories_name_key").using("btree", sql`lower(name)`),
-	unique("categories_slug_key").on(table.slug),
 	pgPolicy("jaimini_app_access", { as: "permissive", for: "all", to: ["jaimini_app"], using: sql`true`, withCheck: sql`true`  }),
-	check("categories_description_check", sql`length(description) <= 300`),
-	check("categories_image_path_check", sql`length(image_path) <= 200`),
-	check("categories_name_check", sql`(length(name) >= 1) AND (length(name) <= 80)`),
-	check("categories_name_ne_check", sql`length(name_ne) <= 80`),
-	check("categories_slug_check", sql`(slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'::text) AND (length(slug) <= 60)`),
+	check("settings_id_check", sql`CHECK (id)`),
+	check("settings_member_discount_pct_check", sql`(member_discount_pct >= (0)::numeric) AND (member_discount_pct <= (100)::numeric)`),
 ]);
 
 export const subcategoriesInJaimini = jaimini.table("subcategories", {
@@ -41,6 +30,30 @@ export const subcategoriesInJaimini = jaimini.table("subcategories", {
 	unique("subcategories_category_id_name_key").on(table.categoryId, table.name),
 	pgPolicy("jaimini_app_access", { as: "permissive", for: "all", to: ["jaimini_app"], using: sql`true`, withCheck: sql`true`  }),
 	check("subcategories_name_check", sql`(length(name) >= 1) AND (length(name) <= 80)`),
+]);
+
+export const categoriesInJaimini = jaimini.table("categories", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	slug: text().notNull(),
+	name: text().notNull(),
+	nameNe: text("name_ne"),
+	description: text(),
+	imagePath: text("image_path"),
+	sort: integer().default(0).notNull(),
+	isActive: boolean("is_active").default(true).notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+	memberDiscountPct: numeric("member_discount_pct", { precision: 5, scale:  2 }),
+}, (table) => [
+	uniqueIndex("categories_name_key").using("btree", sql`lower(name)`),
+	unique("categories_slug_key").on(table.slug),
+	pgPolicy("jaimini_app_access", { as: "permissive", for: "all", to: ["jaimini_app"], using: sql`true`, withCheck: sql`true`  }),
+	check("categories_description_check", sql`length(description) <= 300`),
+	check("categories_image_path_check", sql`length(image_path) <= 200`),
+	check("categories_member_discount_pct_check", sql`(member_discount_pct >= (0)::numeric) AND (member_discount_pct <= (100)::numeric)`),
+	check("categories_name_check", sql`(length(name) >= 1) AND (length(name) <= 80)`),
+	check("categories_name_ne_check", sql`length(name_ne) <= 80`),
+	check("categories_slug_check", sql`(slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'::text) AND (length(slug) <= 60)`),
 ]);
 
 export const productsInJaimini = jaimini.table("products", {
@@ -68,9 +81,15 @@ export const productsInJaimini = jaimini.table("products", {
 	archivedAt: timestamp("archived_at", { withTimezone: true, mode: 'date' }),
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+	memberDiscountPct: numeric("member_discount_pct", { precision: 5, scale:  2 }),
 }, (table) => [
 	index("products_category_idx").using("btree", table.categoryId.asc().nullsLast().op("uuid_ops")),
 	index("products_listing_idx").using("btree", table.published.asc().nullsLast().op("bool_ops"), table.archivedAt.asc().nullsLast().op("bool_ops")),
+	index("products_name_idx").using("btree", sql`lower(name)`),
+	index("products_price_idx").using("btree", table.price.asc().nullsLast().op("numeric_ops")),
+	index("products_search_trgm").using("gin", sql`(((((name || ' '::text) || sku) || ' '::text) || COALESCE(brand`),
+	index("products_subcategory_idx").using("btree", table.subcategoryId.asc().nullsLast().op("uuid_ops")),
+	index("products_updated_idx").using("btree", table.updatedAt.desc().nullsFirst().op("timestamptz_ops")),
 	foreignKey({
 			columns: [table.categoryId],
 			foreignColumns: [categoriesInJaimini.id],
@@ -88,6 +107,7 @@ export const productsInJaimini = jaimini.table("products", {
 	check("products_check", sql`(mrp IS NULL) OR (price IS NULL) OR (mrp >= price)`),
 	check("products_check1", sql`NOT (published AND (archived_at IS NOT NULL))`),
 	check("products_compliance_note_check", sql`length(compliance_note) <= 500`),
+	check("products_member_discount_pct_check", sql`(member_discount_pct >= (0)::numeric) AND (member_discount_pct <= (100)::numeric)`),
 	check("products_mrp_check", sql`(mrp >= (0)::numeric) AND (mrp < (10000000)::numeric)`),
 	check("products_name_check", sql`(length(name) >= 1) AND (length(name) <= 160)`),
 	check("products_pack_check", sql`length(pack) <= 80`),

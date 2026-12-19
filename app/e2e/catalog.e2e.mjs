@@ -1,4 +1,7 @@
 // The catalog: products, photos, import/export, categories, permissions, activity log.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import sharp from 'sharp';
 import { BASE as B, FIXTURES as FX, OWNER_EMAIL, check, password, launch, watch, createOwner, join, toast, formError, confirm, run } from './helpers.mjs';
 
@@ -181,6 +184,109 @@ run(async () => {
   await confirm(owner, 'Delete category');
   await owner.waitForURL(/\/categories$/);
   check('delete empty category', (await owner.locator('tbody tr', { hasText: 'E2E Baby Care' }).count()) === 0);
+  await owner.goto(B + '/categories?q=skin');
+  check('category search', (await owner.locator('tbody tr').count()) === 1 && /Skin Care Products/.test(await owner.locator('tbody').textContent()));
+
+  // A bigger list: 30 products for pages, filters and sorting. Odd ones are in a subcategory, every 5th is featured.
+  const rows = Array.from({ length: 30 }, (_, k) => {
+    const i = k + 1;
+    const n = String(i).padStart(2, '0');
+    return [`E2E-PG-${n}`, `E2E Page Item ${n}`, i === 30 ? 'nutritional-supplements' : 'skin-care', i % 2 ? 'Sunscreens & Moisturizers' : '', String(i * 10), 'yes', i % 5 ? 'no' : 'yes'].join(',');
+  });
+  const csv30 = path.join(os.tmpdir(), 'jaimini-e2e-30.csv');
+  fs.writeFileSync(csv30, ['sku,name,category,subcategory,price,published,featured', ...rows].join('\n'));
+  await owner.goto(B + '/products/import');
+  await owner.setInputFiles('input[aria-label="Product file"]', csv30);
+  await owner.click('text=Check file');
+  await owner.getByRole('button', { name: 'Import 30 products' }).click();
+  check('30 products imported', await toast(owner, /30 added/));
+
+  const names = () => owner.locator('tbody tr td:nth-child(3) a').allTextContents();
+  await owner.goto(B + '/products?q=E2E-PG&size=25&sort=name');
+  check('25 per page, with a "Showing" line', (await owner.locator('tbody tr').count()) === 25 && /Showing 1–25 of 30/.test(await owner.textContent('main')));
+  await owner.getByRole('link', { name: 'Page 2' }).click();
+  await owner.waitForURL(/page=2/);
+  check('numbered page 2 has the rest, filters kept', (await owner.locator('tbody tr').count()) === 5 && /Showing 26–30 of 30/.test(await owner.textContent('main')) && /q=E2E-PG/.test(owner.url()));
+
+  await owner.goto(B + '/products?q=E2E-PG');
+  await owner.fill('input[aria-label="Lowest price"]', '100');
+  await owner.fill('input[aria-label="Highest price"]', '150');
+  await owner.selectOption('select[aria-label="Sort by"]', 'price-desc');
+  await owner.getByRole('button', { name: 'Apply' }).click();
+  await owner.waitForURL(/min=100/);
+  const priced = await names();
+  check('price range and price sort', JSON.stringify(priced) === JSON.stringify(['15', '14', '13', '12', '11', '10'].map((n) => `E2E Page Item ${n}`)), JSON.stringify(priced));
+
+  await owner.goto(B + '/products?q=E2E-PG');
+  const subSelect = owner.locator('select[aria-label="Subcategory"]');
+  check('subcategory waits for a category', await subSelect.isDisabled());
+  await owner.selectOption('select[aria-label="Category"]', { label: 'Skin Care Products' });
+  await subSelect.selectOption({ label: 'Sunscreens & Moisturizers' });
+  await owner.getByRole('button', { name: 'Apply' }).click();
+  await owner.waitForURL(/sub=/);
+  check('subcategory filter', /Showing 1–15 of 15/.test(await owner.textContent('main')), (await owner.textContent('main')).slice(0, 300));
+
+  await owner.goto(B + '/products?q=E2E-PG&flag=featured');
+  check('"Marked as Featured" filter', /Showing 1–6 of 6/.test(await owner.textContent('main')) && (await owner.locator('tbody tr', { hasText: 'Featured' }).count()) === 6);
+  await owner.locator('form[role=search] a', { hasText: 'Clear' }).click();
+  await owner.waitForURL(/\/products$/);
+  check('Clear removes every filter', (await owner.inputValue('input[aria-label="Search products"]')) === '');
+
+  // Member discount: standard rate, a category rate, a product's own rate and "no discount".
+  await owner.goto(B + '/discounts');
+  const originalPct = await owner.inputValue('#standardPct');
+  await owner.fill('#standardPct', '10');
+  await owner.getByRole('button', { name: 'Save', exact: true }).click();
+  check('standard member discount saved', await toast(owner, /Member discount saved/));
+  await owner.goto(B + '/categories?q=skin');
+  await owner.getByRole('link', { name: 'Skin Care Products' }).click();
+  await owner.getByLabel('Its own %').check();
+  await owner.fill('input[aria-label="Member discount percent"]', '15');
+  await owner.getByRole('button', { name: 'Save discount' }).click();
+  check('category discount saved', await toast(owner, /Member discount saved/));
+
+  const openProduct = async (sku) => {
+    await owner.goto(B + `/products?q=${sku}`);
+    await owner.locator('tbody tr td:nth-child(3) a').first().click();
+    await owner.waitForURL(/\/products\/[0-9a-f-]{36}$/);
+  };
+  await openProduct('E2E-PG-03');
+  check('product form shows what Standard means', /15% off, the Skin Care Products rate/.test(await owner.textContent('main')));
+  await openProduct('E2E-PG-01');
+  await owner.getByLabel('Its own %').check();
+  await owner.getByRole('button', { name: 'Save changes' }).click();
+  check('custom % left empty is refused', /Enter the member discount %/.test(await formError(owner)));
+  await owner.fill('input[aria-label="Member discount percent"]', '120');
+  await owner.getByRole('button', { name: 'Save changes' }).click();
+  check('a % over 100 is refused', /not a percentage from 0 to 100/.test(await formError(owner)));
+  await owner.fill('input[aria-label="Member discount percent"]', '20');
+  await owner.getByRole('button', { name: 'Save changes' }).click();
+  check('product discount saved', await toast(owner, /Saved/));
+  await openProduct('E2E-PG-02');
+  await owner.getByLabel('No member discount').check();
+  await owner.getByRole('button', { name: 'Save changes' }).click();
+  await toast(owner, /Saved/);
+
+  await owner.goto(B + '/products?q=E2E-PG&sort=name&size=100');
+  const member = async (n) => (await owner.locator('tbody tr', { hasText: `E2E Page Item ${n}` }).locator('td').nth(5).textContent()).trim();
+  check('list shows each product\'s member discount and where it comes from', (await member('01')) === '20%own rate' && (await member('02')) === 'Noneturned off' && (await member('03')) === '15%category' && (await member('30')) === '10%standard', [await member('01'), await member('02'), await member('03'), await member('30')].join(' | '));
+  const feedRes = await fetch(B + '/api/catalog', { headers: { authorization: `Bearer ${process.env.CATALOG_TOKEN}` } }).then((r) => r.json());
+  const fp = (sku) => feedRes.products.find((x) => x.sku === sku)?.memberDiscountPct;
+  check('the website feed carries each product\'s rate', fp('E2E-PG-01') === 20 && fp('E2E-PG-02') === 0 && fp('E2E-PG-03') === 15 && fp('E2E-PG-30') === 10 && feedRes.memberDiscount?.standardPct === 10, JSON.stringify([fp('E2E-PG-01'), fp('E2E-PG-02'), fp('E2E-PG-03'), fp('E2E-PG-30'), feedRes.memberDiscount]));
+
+  await owner.goto(B + '/activity');
+  check('activity log tells the discount story', /Changed the standard member discount: \d+% → 10%/.test(await owner.textContent('main')) && /member discount: standard → 15%/.test(await owner.textContent('main')));
+
+  // Put the real settings back: the standard rate and Skin Care's rate.
+  await owner.goto(B + '/discounts');
+  await owner.fill('#standardPct', originalPct);
+  await owner.getByRole('button', { name: 'Save', exact: true }).click();
+  await toast(owner, /Member discount saved/);
+  await owner.goto(B + '/categories?q=skin');
+  await owner.getByRole('link', { name: 'Skin Care Products' }).click();
+  await owner.getByRole('radio', { name: /^Standard/ }).check();
+  await owner.getByRole('button', { name: 'Save discount' }).click();
+  check('settings put back', await toast(owner, /Member discount saved/));
 
   // Staff permissions
   await owner.goto(B + '/staff');
@@ -195,8 +301,8 @@ run(async () => {
   watch(staff, 'staff', errors);
   await join(staff, staffLink, 'staff.e2e@moonlapse.test', password());
   const nav = await staff.locator('nav').first().textContent();
-  check('staff nav: Products yes, Categories no', nav.includes('Products') && !nav.includes('Categories'), nav);
-  for (const p of ['/categories', '/products/import', '/products/export']) {
+  check('staff nav: Products yes, Categories and Member discount no', nav.includes('Products') && !nav.includes('Categories') && !nav.includes('Member discount'), nav);
+  for (const p of ['/categories', '/discounts', '/products/import', '/products/export']) {
     const r = await sctx.request.get(B + p, { maxRedirects: 0 });
     check(`staff gets 404 on ${p}`, r.status() === 404, String(r.status()));
   }

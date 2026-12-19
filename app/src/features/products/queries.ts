@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, asc, count, desc, eq, ilike, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, isNotNull, isNull, lte, sql, type SQL } from 'drizzle-orm';
 import { notFound } from 'next/navigation';
 import { cache } from 'react';
 import { z } from 'zod';
@@ -14,17 +14,40 @@ const img = t.productImagesInJaimini;
 // writes a column as a bare "id", which the subquery would read as its OWN id column.
 const PRODUCT_ID = sql.raw('"jaimini"."products"."id"');
 
-export const PAGE_SIZE = 50;
-
 const escapeLike = (s: string) => s.replace(/[\\%_]/g, (m) => `\\${m}`);
+
+const sc = t.subcategoriesInJaimini;
+
+// Same expression as the trigram index products_search_trgm (migration 0008), so "contains" search uses it.
+const SEARCH_TEXT = sql`(${p.name} || ' ' || ${p.sku} || ' ' || coalesce(${p.brand}, ''))`;
+
+const MARK: Record<NonNullable<ProductListQuery['flag']>, SQL> = {
+  featured: eq(p.featured, true),
+  offer: eq(p.specialOffer, true),
+  bestseller: eq(p.bestseller, true),
+  new: eq(p.newArrival, true),
+  rx: eq(p.rxRequired, true),
+  'custom-discount': and(eq(p.discountEligible, true), isNotNull(p.memberDiscountPct))!,
+  'no-discount': eq(p.discountEligible, false),
+};
+
+const ORDER: Record<ProductListQuery['sort'], SQL[]> = {
+  recent: [desc(p.updatedAt)],
+  created: [desc(p.createdAt)],
+  name: [asc(sql`lower(${p.name})`)],
+  'name-desc': [desc(sql`lower(${p.name})`)],
+  price: [sql`${p.price} asc nulls last`],
+  'price-desc': [sql`${p.price} desc nulls last`],
+};
 
 export async function listProducts(f: ProductListQuery) {
   const where: SQL[] = [];
-  if (f.q) {
-    const like = `%${escapeLike(f.q)}%`;
-    where.push(or(ilike(p.name, like), ilike(p.sku, like), ilike(p.brand, like))!);
-  }
+  if (f.q) where.push(sql`${SEARCH_TEXT} ilike ${`%${escapeLike(f.q)}%`}`);
   if (f.category) where.push(eq(p.categoryId, f.category));
+  if (f.sub) where.push(eq(p.subcategoryId, f.sub));
+  if (f.min !== undefined) where.push(gte(p.price, String(f.min)));
+  if (f.max !== undefined) where.push(lte(p.price, String(f.max)));
+  if (f.flag) where.push(MARK[f.flag]);
   where.push(f.status === 'archived' ? isNotNull(p.archivedAt) : isNull(p.archivedAt));
   if (f.status === 'published') where.push(eq(p.published, true));
   if (f.status === 'draft') where.push(eq(p.published, false));
@@ -44,19 +67,25 @@ export async function listProducts(f: ProductListQuery) {
         archivedAt: p.archivedAt,
         rxRequired: p.rxRequired,
         specialOffer: p.specialOffer,
+        featured: p.featured,
+        discountEligible: p.discountEligible,
+        memberDiscountPct: p.memberDiscountPct,
         category: c.name,
+        categoryDiscountPct: c.memberDiscountPct,
+        subcategory: sc.name,
         photo: sql<string | null>`(select i.path from jaimini.product_images i where i.product_id = ${PRODUCT_ID} order by i.sort, i.created_at limit 1)`,
         updatedAt: p.updatedAt,
       })
       .from(p)
       .innerJoin(c, eq(c.id, p.categoryId))
+      .leftJoin(sc, eq(sc.id, p.subcategoryId))
       .where(and(...where))
-      .orderBy(desc(p.updatedAt))
-      .limit(PAGE_SIZE)
-      .offset((f.page - 1) * PAGE_SIZE),
+      .orderBy(...ORDER[f.sort], asc(p.id)) // id last: a stable order, so no product shows on two pages
+      .limit(f.size)
+      .offset((f.page - 1) * f.size),
     db.select({ total: count() }).from(p).where(and(...where)),
   ]);
-  return { rows, total, pages: Math.max(1, Math.ceil(total / PAGE_SIZE)) };
+  return { rows, total, pages: Math.max(1, Math.ceil(total / f.size)) };
 }
 
 /** One product with its photos. Cached per request: the detail layout and its tabs share it. */

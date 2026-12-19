@@ -1,14 +1,20 @@
 // Turns raw audit rows into plain sentences. Never shows secrets (token hashes etc.).
-const HIDDEN = new Set(['updated_at', 'created_at', 'token_hash', 'id', 'slug', 'category_id', 'subcategory_id']);
+const HIDDEN = new Set(['updated_at', 'created_at', 'token_hash', 'id', 'slug', 'category_id', 'subcategory_id', 'discount_eligible', 'member_discount_pct']);
 const FIELD: Record<string, string> = { banned: 'deactivated', email_verified: 'email verified' };
 
 type Row = { action: string; tableName: string | null; before: unknown; after: unknown; subjectName: string | null };
 
+const pct = (v: unknown) => `${Number(v)}%`;
+// A product's or category's member discount in words: none / standard / 12%.
+const discount = (r: Record<string, unknown>) => (r.discount_eligible === false ? 'none' : r.member_discount_pct == null ? 'standard' : pct(r.member_discount_pct));
+
 function changes(before: Record<string, unknown> | null, after: Record<string, unknown> | null) {
   if (!before || !after) return [];
-  return Object.keys(after)
+  const out = Object.keys(after)
     .filter((k) => !HIDDEN.has(k) && JSON.stringify(before[k]) !== JSON.stringify(after[k]))
     .map((k) => `${FIELD[k] ?? k.replace(/_/g, ' ')}: ${String(before[k] ?? '—')} → ${String(after[k] ?? '—')}`);
+  if ('member_discount_pct' in after && discount(before) !== discount(after)) out.push(`member discount: ${discount(before)} → ${discount(after)}`);
+  return out;
 }
 
 export function describe(r: Row): string {
@@ -27,6 +33,12 @@ export function describe(r: Row): string {
     return `Updated an access link for ${who}`;
   }
   if (r.tableName === 'blog_posts') return describePost(r.action, before, after);
+  if (r.tableName === 'settings' && before && after) {
+    const out = [];
+    if (Number(before.member_discount_pct) !== Number(after.member_discount_pct)) out.push(`Changed the standard member discount: ${pct(before.member_discount_pct)} → ${pct(after.member_discount_pct)}`);
+    if (before.member_discount_on_rx !== after.member_discount_on_rx) out.push(`Prescription medicines ${after.member_discount_on_rx ? 'now get' : 'no longer get'} the member discount`);
+    return out.join('; ') || 'Updated the settings';
+  }
   const NOUN: Record<string, string> = { products: 'product', categories: 'category', subcategories: 'subcategory' };
   if (r.tableName && NOUN[r.tableName]) {
     const row = after ?? before;

@@ -25,6 +25,7 @@ export async function productsCsv({ template }: { template: boolean }) {
       [
         x.sku, x.name, category, subcategory, x.brand, x.pack, x.price, x.mrp,
         yes(x.published), yes(x.featured), yes(x.bestseller), yes(x.newArrival), yes(x.specialOffer), yes(x.rxRequired), yes(x.discountEligible),
+        x.memberDiscountPct === null ? null : String(Number(x.memberDiscountPct)),
         x.shortDesc, x.usage, x.storage, x.complianceNote,
       ]
         .map(csvCell)

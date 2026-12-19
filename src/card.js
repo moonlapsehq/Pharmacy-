@@ -1,6 +1,5 @@
 // Product card, shared by the static build (build.mjs) and the live shelves (app.js).
-import { DISCOUNT_CONFIG } from '../data.js';
-import { money, isItemDiscountEligible, whatsAppUrl } from './order.js';
+import { money, memberRate, pctLabel, whatsAppUrl } from './order.js';
 
 /** A product without a price is asked about on WhatsApp instead of added to the cart. */
 export const hasPrice = (p) => typeof p.price === 'number';
@@ -20,9 +19,10 @@ const esc = (s) =>
     .replace(/"/g, '&quot;');
 
 export function productCard(p, { memberActive = false, qty = 0 } = {}) {
-  const eligible = isItemDiscountEligible(p, DISCOUNT_CONFIG);
+  const rate = memberRate(p);
+  const eligible = rate > 0;
   const priced = hasPrice(p);
-  const memberPrice = eligible && priced ? Math.round(p.price * (1 - DISCOUNT_CONFIG.rate)) : p.price;
+  const memberPrice = eligible && priced ? Math.round(p.price * (1 - rate)) : p.price;
   const href = `/product/?sku=${encodeURIComponent(p.sku)}`;
   const name = esc(p.name);
 
@@ -36,7 +36,7 @@ export function productCard(p, { memberActive = false, qty = 0 } = {}) {
     : !eligible
     ? `<p class="prod-member prod-member--excl">${p.rxRequired ? 'Prescription required' : 'No member discount'}</p>`
     : memberActive
-    ? '<p class="prod-member">Member 5% applied</p>'
+    ? `<p class="prod-member">Member ${pctLabel(rate)} applied</p>`
     : `<p class="prod-member">Members <b class="num">${money(memberPrice)}</b></p>`;
 
   const action = !priced

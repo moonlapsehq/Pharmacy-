@@ -7,6 +7,8 @@ import { CATEGORIES as SAMPLE_CATEGORIES, PRODUCTS as SAMPLE_PRODUCTS } from './
 
 const httpsUrl = (v) => (typeof v === 'string' && /^https:\/\/[^\s"'<>]+$/.test(v) ? v : null);
 const text = (v) => (typeof v === 'string' && v.trim() ? v : '');
+// A member discount % from the dashboard; anything else means "use data.js's rules".
+export const pct = (v) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100 ? v : undefined);
 const price = (v) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null);
 
 // Category pictures are site artwork (images/*.webp), kept by slug.
@@ -52,6 +54,7 @@ async function fromDashboard(url, token) {
       specialOffer: p.specialOffer === true,
       rxRequired: p.rxRequired === true,
       discountEligible: p.discountEligible !== false,
+      memberDiscountPct: pct(p.memberDiscountPct),
       shortDesc: text(p.shortDesc),
       usage: text(p.usage),
       storage: text(p.storage),
@@ -63,7 +66,7 @@ async function fromDashboard(url, token) {
   // A category added in the dashboard has no artwork: show its first product photo instead.
   for (const c of CATEGORIES) if (!c.image) c.img = PRODUCTS.find((p) => p.category === c.slug && p.img)?.img ?? null;
   if (!PRODUCTS.length) throw new Error('catalog: no published products; not replacing the live site with an empty shop');
-  return { source: `dashboard (${data.generatedAt})`, CATEGORIES, PRODUCTS, POSTS: readPosts(data.posts) };
+  return { source: `dashboard (${data.generatedAt})`, CATEGORIES, PRODUCTS, POSTS: readPosts(data.posts), MEMBER_PCT: pct(data.memberDiscount?.standardPct) };
 }
 
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/; // also a folder name in dist/: never anything else

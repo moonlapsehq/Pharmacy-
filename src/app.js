@@ -1,9 +1,13 @@
 import { SITE, DISCOUNT_CONFIG } from '../data.js';
 // Written by build.mjs from the dashboard's published catalog (or the sample in data.js).
-import { CATEGORIES, PRODUCTS } from '../catalog.js';
+import { CATEGORIES, PRODUCTS, MEMBER_PCT } from '../catalog.js';
+// The standard member discount, for wording; prices use each product's own rate.
+const PCT = `${MEMBER_PCT}%`;
 import {
   money,
   isItemDiscountEligible,
+  memberRate,
+  pctLabel,
   calculateTotals,
   cartFingerprint,
   stableOrderRef,
@@ -255,8 +259,8 @@ function renderDrawer() {
     <div class="alert ${memberActive ? 'alert-ok' : 'alert-info'}" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
       <span>${
         memberActive
-          ? '<strong>Member 5% Discount Active</strong> on eligible items.'
-          : '<strong>Guest Pricing:</strong> Sign in for the 5% member discount.'
+          ? `<strong>Member ${PCT} Discount Active</strong> on eligible items.`
+          : `<strong>Guest Pricing:</strong> Sign in for the ${PCT} member discount.`
       }</span>
       ${memberActive ? '' : '<a class="btn btn-line btn-sm" href="/login/">Sign In</a>'}
     </div>
@@ -293,7 +297,7 @@ function renderDrawer() {
     <div class="summary-line"><span>Subtotal</span><strong class="num">${money(totals.subtotal)}</strong></div>
     ${
       totals.discountAmount > 0
-        ? `<div class="summary-line" style="color:var(--wa);"><span>Member Discount (5%)</span><strong class="num">-${money(totals.discountAmount)}</strong></div>`
+        ? `<div class="summary-line" style="color:var(--wa);"><span>Member Discount${totals.discountRate ? ` (${pctLabel(totals.discountRate)})` : ''}</span><strong class="num">-${money(totals.discountAmount)}</strong></div>`
         : ''
     }
     <div class="summary-total"><span>Total</span><span class="num">${money(totals.total)}</span></div>
@@ -323,7 +327,7 @@ function syncGlobalUI() {
     if (memberActive) {
       el.href = '/account/';
       el.classList.add('icon-btn--member');
-      el.innerHTML = `${ic('i-user')}<span>${esc(auth.user.name.split(' ')[0])} · 5%</span>`;
+      el.innerHTML = `${ic('i-user')}<span>${esc(auth.user.name.split(' ')[0])} · ${PCT}</span>`;
     } else {
       el.href = '/login/';
       el.classList.remove('icon-btn--member');
@@ -473,8 +477,9 @@ function renderProductPage() {
   }
   const memberActive = isMember();
   const priced = hasPrice(p);
-  const eligible = isItemDiscountEligible(p, DISCOUNT_CONFIG);
-  const memberPrice = eligible && priced ? Math.round(p.price * (1 - DISCOUNT_CONFIG.rate)) : p.price;
+  const rate = memberRate(p);
+  const eligible = rate > 0;
+  const memberPrice = eligible && priced ? Math.round(p.price * (1 - rate)) : p.price;
   const meta = [['SKU', p.sku], ['Pack', p.pack], ['Brand', p.brand]].filter(([, v]) => v).map(([k, v]) => `${k}: ${esc(v)}`).join(' · ');
   const notes = [['Usage Guidance', p.usage], ['Storage', p.storage], ['Compliance Note', p.complianceNote]].filter(([, v]) => v);
 
@@ -491,7 +496,7 @@ function renderProductPage() {
         <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
           <span class="badge ${p.rxRequired ? 'badge-rx' : 'badge-otc'}">${p.rxRequired ? 'Prescription Required (DDA)' : 'Over-the-Counter Care'}</span>
           ${p.isRealOffer ? '<span class="badge badge-offer">Verified Jaimini Offer</span>' : ''}
-          ${!eligible ? '<span class="badge badge-excluded">Excluded from Auto Discount</span>' : '<span class="badge badge-offer">5% Member Eligible</span>'}
+          ${!eligible ? '<span class="badge badge-excluded">Excluded from Auto Discount</span>' : `<span class="badge badge-offer">${pctLabel(rate)} Member Eligible</span>`}
         </div>
         <p style="font-size:13px;font-weight:600;color:var(--blue);margin-bottom:4px;">${esc(catName(p.category))}${p.subcategory ? ` · ${esc(p.subcategory)}` : ''}</p>
         <h1 style="font-size:clamp(24px,3.2vw,34px);font-weight:700;line-height:1.14;margin-bottom:8px;">${esc(p.name)}</h1>
@@ -507,8 +512,8 @@ function renderProductPage() {
             ${
               eligible
                 ? memberActive
-                  ? `Member 5% discount applied (Standard price ${money(p.price)}).`
-                  : `Member Price (5% off): ${money(memberPrice)} — sign in to apply automatically.`
+                  ? `Member ${pctLabel(rate)} discount applied (Standard price ${money(p.price)}).`
+                  : `Member Price (${pctLabel(rate)} off): ${money(memberPrice)} — sign in to apply automatically.`
                 : esc(p.complianceNote || 'No member discount on this item.')
             }
           </p>
@@ -599,7 +604,7 @@ function renderCartPage() {
         ${
           !memberActive
             ? `<div class="alert alert-info" style="margin-top:16px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
-                <div><strong>JOIN JAIMINI PHARMACY &amp; ENJOY EXTRA DISCOUNTS!</strong><br>Create a free account or sign in for 5% off eligible items.</div>
+                <div><strong>JOIN JAIMINI PHARMACY &amp; ENJOY EXTRA DISCOUNTS!</strong><br>Create a free account or sign in for ${PCT} off eligible items.</div>
                 <div style="display:flex;flex-wrap:wrap;gap:8px;">
                   <a class="btn btn-primary btn-sm" href="/login/">Sign In</a>
                   <a class="btn btn-line btn-sm" href="/register/">Register Free</a>
@@ -614,7 +619,7 @@ function renderCartPage() {
         <div class="summary-line"><span>Eligible for Member Discount</span><span class="num">${money(totals.eligibleSubtotal)}</span></div>
         ${
           totals.discountAmount > 0
-            ? `<div class="summary-line" style="color:var(--wa);"><span>Member Discount (5%)</span><strong class="num">-${money(totals.discountAmount)}</strong></div>`
+            ? `<div class="summary-line" style="color:var(--wa);"><span>Member Discount${totals.discountRate ? ` (${pctLabel(totals.discountRate)})` : ''}</span><strong class="num">-${money(totals.discountAmount)}</strong></div>`
             : `<div class="summary-line" style="color:var(--muted);"><span>Member Discount</span><span>${memberActive ? 'Rs. 0 (excluded items)' : 'Guest (0%)'}</span></div>`
         }
         <div class="summary-total"><span>Total Payable</span><span class="num">${money(totals.total)}</span></div>
@@ -838,15 +843,15 @@ function refreshCheckoutSummary() {
   if (memberBanner && memberText) {
     memberBanner.className = `alert ${memberActive ? 'alert-ok' : 'alert-info'}`;
     memberText.innerHTML = memberActive
-      ? '<strong>Member Discount (5%) Active</strong> on eligible products.'
-      : '<strong>Guest Checkout:</strong> Standard pricing applied. Sign in for 5% off eligible items.';
+      ? `<strong>Member Discount (${PCT}) Active</strong> on eligible products.`
+      : `<strong>Guest Checkout:</strong> Standard pricing applied. Sign in for ${PCT} off eligible items.`;
   }
 
   totalsBox.innerHTML = `
     <div class="summary-line"><span>Subtotal</span><span class="num">${money(totals.subtotal)}</span></div>
     ${
       totals.discountAmount > 0
-        ? `<div class="summary-line" style="color:var(--wa);"><span>Member Discount (5%)</span><strong class="num">-${money(totals.discountAmount)}</strong></div>`
+        ? `<div class="summary-line" style="color:var(--wa);"><span>Member Discount${totals.discountRate ? ` (${pctLabel(totals.discountRate)})` : ''}</span><strong class="num">-${money(totals.discountAmount)}</strong></div>`
         : ''
     }
     <div class="summary-total"><span>Final Total</span><span class="num">${money(totals.total)}</span></div>
@@ -1040,7 +1045,7 @@ function renderAuthPages() {
     if (!auth.loggedIn || !auth.user) {
       accRoot.innerHTML = `<div class="policy-card" style="max-width:620px;margin-inline:auto;text-align:center;">
         <h2 style="margin-top:0;">You are currently browsing as a Guest</h2>
-        <p style="color:var(--muted);margin-bottom:18px;">Sign in or create a free account to see your profile, order history and 5% Member Discount.</p>
+        <p style="color:var(--muted);margin-bottom:18px;">Sign in or create a free account to see your profile, order history and ${PCT} Member Discount.</p>
         <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:10px;">
           <a class="btn btn-primary" href="/login/">Customer Login</a>
           <a class="btn btn-line" href="/register/">Register Free</a>
@@ -1057,7 +1062,7 @@ function renderAuthPages() {
           <div class="policy-card">
             <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;">
               <div>
-                <span class="badge badge-offer">Member Account · Proposed 5% Off Active</span>
+                <span class="badge badge-offer">Member Account · Proposed ${PCT} Off Active</span>
                 <h2 style="margin:6px 0 0;">Welcome, ${esc(auth.user.name)}</h2>
               </div>
               <button type="button" class="btn btn-line btn-sm" id="acc-logout-btn">Log Out</button>
@@ -1119,7 +1124,7 @@ function renderAuthPages() {
         <div style="display:grid;gap:16px;">
           <div class="summary-box">
             <h3 style="margin:0 0 8px;">Member Discount Status</h3>
-            <p style="margin:0 0 12px;font-size:14px;color:var(--ink);">Your account automatically unlocks the proposed <strong>5% Member Discount</strong> on eligible products. Regulated infant nutrition and prescription-only items remain excluded per Nepalese regulations.</p>
+            <p style="margin:0 0 12px;font-size:14px;color:var(--ink);">Your account automatically unlocks the proposed <strong>${PCT} Member Discount</strong> on eligible products. Regulated infant nutrition and prescription-only items remain excluded per Nepalese regulations.</p>
             <a class="btn btn-primary btn-sm" href="/shop/">Shop Eligible Products</a>
           </div>
           <div class="policy-card">

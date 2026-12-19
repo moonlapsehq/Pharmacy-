@@ -1,10 +1,20 @@
 // Pure order calculation, duplicate-safe reference generation, and WhatsApp payload formatting.
 import { DISCOUNT_CONFIG, SITE } from '../data.js';
 
+export const pctLabel = (rate) => `${+(rate * 100).toFixed(2)}%`;
 export const money = (n) => 'Rs. ' + Math.round(Number(n) || 0).toLocaleString('en-IN');
 
-export function isItemDiscountEligible(item, discountConfig = DISCOUNT_CONFIG) {
-  if (!discountConfig?.enabled) return false;
+// A product from the dashboard carries its own rate (product, category, standard and Rx rules already applied).
+// The sample catalog has none, so the rules in DISCOUNT_CONFIG decide.
+export function memberRate(item, discountConfig = DISCOUNT_CONFIG) {
+  if (!discountConfig?.enabled || !item) return 0;
+  if (typeof item.memberDiscountPct === 'number') return Math.min(100, Math.max(0, item.memberDiscountPct)) / 100;
+  return sampleEligible(item, discountConfig) ? Number(discountConfig.rate) || 0 : 0;
+}
+
+export const isItemDiscountEligible = (item, discountConfig = DISCOUNT_CONFIG) => memberRate(item, discountConfig) > 0;
+
+function sampleEligible(item, discountConfig) {
   if (!item || item.discountEligible === false) return false;
   if (discountConfig.excludeRx && item.rxRequired) return false;
   if (Array.isArray(discountConfig.excludedCategories) && discountConfig.excludedCategories.includes(item.category)) {
@@ -14,7 +24,6 @@ export function isItemDiscountEligible(item, discountConfig = DISCOUNT_CONFIG) {
 }
 
 export function calculateTotals(items, { isMember = false, discountConfig = DISCOUNT_CONFIG } = {}) {
-  const rate = isMember && discountConfig?.enabled ? Number(discountConfig.rate) || 0 : 0;
   let subtotal = 0;
   let eligibleSubtotal = 0;
   let excludedSubtotal = 0;
@@ -25,7 +34,8 @@ export function calculateTotals(items, { isMember = false, discountConfig = DISC
     const qty = Math.max(1, Math.floor(Number(item.qty) || 1));
     const unitPrice = Math.max(0, Number(item.price) || 0);
     const lineTotal = unitPrice * qty;
-    const eligible = isItemDiscountEligible(item, discountConfig);
+    const rate = memberRate(item, discountConfig);
+    const eligible = rate > 0;
     // Single-pass percentage discount per eligible line; never applied twice.
     const lineDiscount = isMember && eligible ? Math.round(lineTotal * rate) : 0;
     const finalLineTotal = lineTotal - lineDiscount;
@@ -45,19 +55,23 @@ export function calculateTotals(items, { isMember = false, discountConfig = DISC
       unitPrice,
       lineTotal,
       eligible,
+      rate,
       lineDiscount,
       finalLineTotal,
     };
   });
 
   const discountAmount = lines.reduce((sum, l) => sum + l.lineDiscount, 0);
+  // One percentage to show when every discounted line has the same rate; null when they differ.
+  const rates = [...new Set(lines.filter((l) => l.lineDiscount > 0).map((l) => l.rate))];
+  const discountRate = !isMember ? 0 : rates.length > 1 ? null : (rates[0] ?? 0);
   const total = Math.max(0, subtotal - discountAmount);
 
   return {
     subtotal,
     eligibleSubtotal,
     excludedSubtotal,
-    discountRate: rate,
+    discountRate,
     discountAmount,
     total,
     hasRxItems,
@@ -147,8 +161,11 @@ export function buildWhatsAppMessage({
   ];
 
   if (totals.discountAmount > 0) {
-    const pct = Math.round(totals.discountRate * 100);
-    lines.push(`Member Discount (${pct}% on eligible items): -${money(totals.discountAmount)}`);
+    lines.push(
+      totals.discountRate === null
+        ? `Member Discount: -${money(totals.discountAmount)}`
+        : `Member Discount (${pctLabel(totals.discountRate)} on eligible items): -${money(totals.discountAmount)}`
+    );
   } else if (isMember && totals.hasExcludedItems) {
     lines.push('Member Discount: Rs. 0 (selected items are excluded under pharmacy compliance rules)');
   }

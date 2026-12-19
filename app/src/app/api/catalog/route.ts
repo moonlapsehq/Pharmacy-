@@ -3,6 +3,8 @@ import { db, t } from '@/db';
 import { env } from '@/lib/env';
 import { bearerOk } from '@/lib/bearer';
 import { productImageUrl } from '@/features/products/photos';
+import { getDiscountRules } from '@/features/discounts/queries';
+import { memberDiscountPct } from '@/features/discounts/rules';
 
 // GET /api/catalog: what the website shows, for the website's build only (Bearer CATALOG_TOKEN).
 // Only published, non-archived products in visible categories, and only the fields the shop needs.
@@ -48,11 +50,15 @@ export async function GET(req: Request) {
     .from(b)
     .where(and(eq(b.status, 'published'), lte(b.publishAt, new Date())))
     .orderBy(desc(b.publishAt));
+  const rules = await getDiscountRules();
+  const catPct = new Map(cats.map((x) => [x.id, x.memberDiscountPct]));
   const slugOf = new Map(cats.map((x) => [x.id, x.slug]));
   const subName = new Map(subs.map((s) => [s.id, s.name]));
 
   const body = {
     generatedAt: new Date().toISOString(),
+    // The standard rate (for the website's wording); each product carries the rate that applies to it.
+    memberDiscount: { standardPct: rules.standardPct, onRx: rules.onRx },
     categories: cats.map((x) => ({
       slug: x.slug,
       name: x.name,
@@ -75,6 +81,7 @@ export async function GET(req: Request) {
       specialOffer: r.specialOffer,
       rxRequired: r.rxRequired,
       discountEligible: r.discountEligible,
+      memberDiscountPct: memberDiscountPct(r, catPct.get(r.categoryId) ?? null, rules),
       shortDesc: r.shortDesc,
       usage: r.usage,
       storage: r.storage,
