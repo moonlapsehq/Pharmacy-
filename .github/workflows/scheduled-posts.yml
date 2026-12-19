@@ -1,12 +1,14 @@
 # Puts scheduled blog posts on the website when their time comes: once an hour it asks the
 # dashboard to rebuild the website if a post became due since the last rebuild.
-# Off until the repository variable SCHEDULED_POSTS is set to "on" and these secrets exist:
+# Off for now: only the manual "Run workflow" button is left, so GitHub doesn't email about a skipped
+# run every hour. When the dashboard is online, put back the schedule below, set the repository
+# variable SCHEDULED_POSTS to "on" and add these secrets:
 #   DASHBOARD_URL  e.g. https://dashboard.example.com (no trailing slash)
 #   CRON_TOKEN     same value as the dashboard's CRON_TOKEN
 name: Scheduled blog posts
 on:
-  schedule:
-    - cron: '5 * * * *'
+  # schedule:
+  #   - cron: '5 * * * *'
   workflow_dispatch:
 permissions: {}
 jobs:
