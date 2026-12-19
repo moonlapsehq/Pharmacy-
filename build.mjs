@@ -5,9 +5,10 @@ import { SITE, DISCOUNT_CONFIG, SERVICES, FAQ, POLICIES } from './data.js';
 import { loadCatalog } from './catalog.mjs';
 import { money, whatsAppUrl, isItemDiscountEligible } from './src/order.js';
 import { productCard, productMedia, hasPrice } from './src/card.js';
+import { renderPost, postText, readingMinutes } from './src/blog-render.js';
 
-const { CATEGORIES, PRODUCTS, source: CATALOG_SOURCE } = await loadCatalog();
-console.log(`catalog: ${PRODUCTS.length} products, ${CATEGORIES.length} categories from ${CATALOG_SOURCE}`);
+const { CATEGORIES, PRODUCTS, POSTS, source: CATALOG_SOURCE } = await loadCatalog();
+console.log(`catalog: ${PRODUCTS.length} products, ${CATEGORIES.length} categories, ${POSTS.length} blog posts from ${CATALOG_SOURCE}`);
 
 const OUT = 'dist';
 const logoImg = (size) => `<img src="/images/logo.webp" alt="" width="${size}" height="${size}">`;
@@ -25,6 +26,22 @@ const catPic = (c, attrs, cls) => {
   const src = c.image ? `/images/${c.image}.webp` : c.img;
   return src ? `<img src="${esc(src)}" ${attrs}>` : productMedia({}, { cls });
 };
+// --- Blog helpers ---
+const blogDay = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kathmandu', day: 'numeric', month: 'long', year: 'numeric' });
+const postDate = (iso) => `<time datetime="${esc(iso)}">${blogDay.format(new Date(iso))}</time>`;
+const postSummary = (post) => post.excerpt || (postText(post.body).length > 155 ? `${postText(post.body).slice(0, 152).trimEnd()}…` : postText(post.body));
+const postCard = (post, headingTag = 'h3') => `<article class="post-card" data-labels="${esc(JSON.stringify(post.labels))}">
+  <a class="post-card-link" href="/blog/${post.slug}/">
+    <span class="post-card-media">${post.cover ? `<img src="${esc(post.cover.small)}" alt="" width="600" height="314" loading="lazy" decoding="async">` : productMedia({})}</span>
+    <span class="post-card-text">
+      ${post.labels.length ? `<span class="post-labels">${post.labels.map(esc).join(' · ')}</span>` : ''}
+      <${headingTag} class="post-card-title">${esc(post.title)}</${headingTag}>
+      <span class="post-card-sum">${esc(postSummary(post))}</span>
+      <span class="post-meta">${postDate(post.publishedAt)} · ${readingMinutes(post.body)} min read</span>
+    </span>
+  </a>
+</article>`;
+
 const catName = (slug) => CATEGORIES.find((c) => c.slug === slug)?.name || slug;
 
 const crumbsNav = (items) =>
@@ -51,12 +68,13 @@ const SVG_SPRITE = `<svg xmlns="http://www.w3.org/2000/svg" style="display:none"
   <symbol id="i-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11Z"/><circle cx="12" cy="10" r="2.5"/></symbol>
 </svg>`;
 
-function layout({ title, description, path, bodyClass = '', content }) {
+function layout({ title, description, path, bodyClass = '', content, ogImage = `${SITE.url}/images/og.jpg`, ogType = 'website', pageLd = null }) {
   const canonical = `${SITE.url}${path}`;
   const navLinks = [
     ['Shop', '/shop/'],
     ['Categories', '/categories/'],
     ['Prescription', '/prescription/'],
+    ...(POSTS.length ? [['Blog', '/blog/']] : []),
     ['About', '/about/'],
     ['Contact', '/contact/'],
     ['FAQ', '/faq/'],
@@ -93,9 +111,9 @@ function layout({ title, description, path, bodyClass = '', content }) {
   <meta property="og:site_name" content="${esc(SITE.name)}">
   <meta property="og:title" content="${esc(title)}">
   <meta property="og:description" content="${esc(description)}">
-  <meta property="og:image" content="${SITE.url}/images/og.jpg">
+  <meta property="og:image" content="${esc(ogImage)}">
   <meta property="og:url" content="${esc(canonical)}">
-  <meta property="og:type" content="website">
+  <meta property="og:type" content="${ogType}">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="/images/favicon.png" type="image/png">
   <link rel="apple-touch-icon" href="/images/apple-touch-icon.png">
@@ -104,6 +122,8 @@ function layout({ title, description, path, bodyClass = '', content }) {
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wdth,wght@75..100,400..700&family=Noto+Sans+Devanagari:wght@500..800&display=swap">
   <link rel="stylesheet" href="/src/styles.css">
   <script type="application/ld+json">${JSON.stringify(jsonLd)}</script>
+  ${pageLd ? `<script type="application/ld+json">${JSON.stringify(pageLd).replace(/</g, '\\u003c')}</script>` : ''}
+  ${POSTS.length ? `<link rel="alternate" type="application/rss+xml" title="${esc(SITE.titleCaseName)} blog" href="/blog/feed.xml">` : ''}
   <script type="module" src="/src/app.js"></script>
 </head>
 <body class="${esc(bodyClass)}">
@@ -210,6 +230,7 @@ function layout({ title, description, path, bodyClass = '', content }) {
             <li><a href="/about/">About Us</a></li>
             <li><a href="/contact/">Contact Us</a></li>
             <li><a href="/faq/">FAQ</a></li>
+            ${POSTS.length ? '<li><a href="/blog/">Blog</a></li>' : ''}
             <li><a href="/privacy-policy/">Privacy Policy</a></li>
             <li><a href="/terms/">Terms &amp; Conditions</a></li>
             <li><a href="/shipping-policy/">Shipping &amp; Delivery</a></li>
@@ -281,6 +302,7 @@ function layout({ title, description, path, bodyClass = '', content }) {
           <li><a href="/about/">About us</a></li>
           <li><a href="/contact/">Contact</a></li>
           <li><a href="/faq/">FAQ</a></li>
+          ${POSTS.length ? '<li><a href="/blog/">Blog</a></li>' : ''}
           <li><a href="/shipping-policy/">Delivery</a></li>
         </ul>
       </section>
@@ -533,6 +555,20 @@ ${SLIDES.map((slide, i) => slide(i + 1, SLIDES.length)).join('')}
         </ul>
       </div>
     </section>
+
+    ${
+      POSTS.length
+        ? `<section class="shelf shelf-tint" id="blog" aria-labelledby="home-blog-title">
+      <div class="wrap">
+        <div class="shelf-head">
+          <h2 class="shelf-title" id="home-blog-title">From our blog</h2>
+          <a class="shelf-link" href="/blog/">See all ${POSTS.length === 1 ? 'posts' : `${POSTS.length} posts`}</a>
+        </div>
+        <div class="post-grid">${POSTS.slice(0, 3).map((p) => postCard(p)).join('')}</div>
+      </div>
+    </section>`
+        : ''
+    }
 
     <section class="visit" id="visit">
       <iframe class="gmap-box" title="Map to Jaimini Pharmacy, Birauta, Pokhara" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="https://www.google.com/maps?q=Birauta+Pokhara+17+Nepal&amp;output=embed"></iframe>
@@ -1064,6 +1100,105 @@ function renderPolicyPage(policy, path) {
   });
 }
 
+// --- 18. BLOG (only when the dashboard has published posts) ---
+const LABELS = [...new Set(POSTS.flatMap((p) => p.labels))].sort((a, b) => a.localeCompare(b));
+const blogIndexHtml = layout({
+  title: `Blog | ${SITE.titleCaseName}`,
+  description: `Health articles from ${SITE.titleCaseName}, Pokhara: medicines, everyday care and advice from our pharmacist.`,
+  path: '/blog/',
+  content: `
+    <section class="page-head">
+      <div class="wrap">
+        ${crumbsNav([['Home', '/'], ['Blog', '/blog/']])}
+        <h1 class="sec-title">Blog</h1>
+        <p class="sec-sub">Articles from our pharmacy on medicines, health and everyday care.</p>
+      </div>
+    </section>
+    <section class="sec">
+      <div class="wrap">
+        ${
+          LABELS.length
+            ? `<nav class="post-filter" aria-label="Filter by label" data-blog-filter>
+          <a class="chip" href="/blog/" aria-current="page" data-label="">All</a>
+          ${LABELS.map((l) => `<a class="chip" href="/blog/?label=${encodeURIComponent(l)}" data-label="${esc(l)}">${esc(l)}</a>`).join('')}
+        </nav>`
+            : ''
+        }
+        <div class="post-grid" data-blog-list>${POSTS.map((p) => postCard(p, 'h2')).join('')}</div>
+        <p class="post-empty" data-blog-empty hidden>No posts with this label yet.</p>
+      </div>
+    </section>
+  `,
+});
+
+function postPage(post) {
+  const url = `${SITE.url}/blog/${post.slug}/`;
+  const related = POSTS.filter((o) => o.slug !== post.slug && o.labels.some((l) => post.labels.includes(l))).slice(0, 3);
+  return layout({
+    title: `${post.title} | ${SITE.titleCaseName}`,
+    description: postSummary(post),
+    path: `/blog/${post.slug}/`,
+    ogImage: post.cover?.large ?? `${SITE.url}/images/og.jpg`,
+    ogType: 'article',
+    pageLd: {
+      '@context': 'https://schema.org',
+      '@type': 'BlogPosting',
+      headline: post.title,
+      description: postSummary(post),
+      datePublished: post.publishedAt,
+      dateModified: post.updatedAt,
+      mainEntityOfPage: url,
+      ...(post.cover ? { image: post.cover.large } : {}),
+      author: { '@type': 'Organization', name: SITE.titleCaseName, url: SITE.url },
+      publisher: { '@type': 'Organization', name: SITE.titleCaseName, logo: { '@type': 'ImageObject', url: `${SITE.url}/images/logo.webp` } },
+      ...(post.labels.length ? { keywords: post.labels.join(', ') } : {}),
+    },
+    content: `
+    <article class="post">
+      <header class="page-head post-head">
+        <div class="wrap post-wrap">
+          ${crumbsNav([['Home', '/'], ['Blog', '/blog/'], [post.title, `/blog/${post.slug}/`]])}
+          ${post.labels.length ? `<p class="post-labels">${post.labels.map((l) => `<a href="/blog/?label=${encodeURIComponent(l)}">${esc(l)}</a>`).join(' · ')}</p>` : ''}
+          <h1 class="sec-title post-title">${esc(post.title)}</h1>
+          <p class="post-meta">${postDate(post.publishedAt)} · ${readingMinutes(post.body)} min read${post.reviewerName ? ` · Reviewed by ${esc(post.reviewerName)}, pharmacist` : ''}</p>
+        </div>
+      </header>
+      <div class="wrap post-wrap sec">
+        ${post.cover ? `<figure class="post-cover"><img src="${esc(post.cover.large)}" alt="${esc(post.cover.alt)}" width="1200" height="628" fetchpriority="high"></figure>` : ''}
+        <div class="post-body">${renderPost(post.body)}</div>
+        <p class="post-note">General information, not a replacement for advice from your doctor or pharmacist.</p>
+        <a class="btn btn-wa post-ask" href="${whatsAppUrl(`Namaste ${SITE.titleCaseName}, I read "${post.title}" on your website and have a question.`)}" target="_blank" rel="noopener">${ic('i-wa')}<span>Ask our pharmacist about this</span></a>
+      </div>
+    </article>
+    ${
+      related.length
+        ? `<section class="sec sec-ice" aria-labelledby="related-posts">
+      <div class="wrap">
+        <h2 class="shelf-title" id="related-posts">Related posts</h2>
+        <div class="post-grid">${related.map((p) => postCard(p)).join('')}</div>
+      </div>
+    </section>`
+        : ''
+    }
+  `,
+  });
+}
+
+const xml = (s) => esc(s).replace(/'/g, '&apos;');
+const rssFeed = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel>
+<title>${xml(SITE.titleCaseName)} blog</title>
+<link>${SITE.url}/blog/</link>
+<description>Health articles from ${xml(SITE.titleCaseName)}.</description>
+<language>en</language>
+${POSTS.slice(0, 20)
+  .map(
+    (p) => `<item><title>${xml(p.title)}</title><link>${SITE.url}/blog/${p.slug}/</link><guid>${SITE.url}/blog/${p.slug}/</guid><pubDate>${new Date(p.publishedAt).toUTCString()}</pubDate><description>${xml(postSummary(p))}</description></item>`
+  )
+  .join('\n')}
+</channel></rss>
+`;
+
 // --- Write All Files to dist/ ---
 const PAGES = [
   ['index.html', homeHtml],
@@ -1083,6 +1218,7 @@ const PAGES = [
   ['terms/index.html', renderPolicyPage(POLICIES.terms, '/terms/')],
   ['shipping-policy/index.html', renderPolicyPage(POLICIES.shipping, '/shipping-policy/')],
   ['return-policy/index.html', renderPolicyPage(POLICIES.returns, '/return-policy/')],
+  ...(POSTS.length ? [['blog/index.html', blogIndexHtml, POSTS[0].updatedAt], ...POSTS.map((p) => [`blog/${p.slug}/index.html`, postPage(p), p.updatedAt])] : []),
 ];
 
 mkdirSync(OUT, { recursive: true });
@@ -1104,13 +1240,14 @@ for (const [rel, html] of PAGES) {
   writeFileSync(full, html);
 }
 
-const urls = PAGES.map(([rel]) => `${SITE.url}/${rel.replace(/index\.html$/, '')}`);
+const urls = PAGES.map(([rel, , lastmod]) => [`${SITE.url}/${rel.replace(/index\.html$/, '')}`, lastmod]);
 writeFileSync(
   `${OUT}/sitemap.xml`,
   `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls
-    .map((u) => `  <url><loc>${u}</loc></url>`)
+    .map(([u, lastmod]) => `  <url><loc>${u}</loc>${lastmod ? `<lastmod>${lastmod.slice(0, 10)}</lastmod>` : ''}</url>`)
     .join('\n')}\n</urlset>\n`
 );
+if (POSTS.length) writeFileSync(`${OUT}/blog/feed.xml`, rssFeed);
 writeFileSync(`${OUT}/robots.txt`, `User-agent: *\nAllow: /\nSitemap: ${SITE.url}/sitemap.xml\n`);
 writeFileSync(
   `${OUT}/llms.txt`,

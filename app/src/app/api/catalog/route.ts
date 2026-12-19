@@ -1,25 +1,18 @@
-import { timingSafeEqual } from 'node:crypto';
-import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, lte } from 'drizzle-orm';
 import { db, t } from '@/db';
 import { env } from '@/lib/env';
+import { bearerOk } from '@/lib/bearer';
 import { productImageUrl } from '@/features/products/photos';
 
 // GET /api/catalog: what the website shows, for the website's build only (Bearer CATALOG_TOKEN).
 // Only published, non-archived products in visible categories, and only the fields the shop needs.
 export const dynamic = 'force-dynamic';
 
-function authorized(req: Request) {
-  const want = env.CATALOG_TOKEN;
-  const got = req.headers.get('authorization')?.replace(/^Bearer /, '') ?? '';
-  if (!want || got.length !== want.length) return false;
-  return timingSafeEqual(Buffer.from(got), Buffer.from(want));
-}
-
 const num = (v: string | null) => (v === null ? null : Number(v));
 
 export async function GET(req: Request) {
   if (!env.CATALOG_TOKEN) return Response.json({ error: 'catalog feed is not configured' }, { status: 503 });
-  if (!authorized(req)) return Response.json({ error: 'unauthorized' }, { status: 401, headers: { 'www-authenticate': 'Bearer' } });
+  if (!bearerOk(req, env.CATALOG_TOKEN)) return Response.json({ error: 'unauthorized' }, { status: 401, headers: { 'www-authenticate': 'Bearer' } });
 
   const c = t.categoriesInJaimini;
   const sc = t.subcategoriesInJaimini;
@@ -48,6 +41,13 @@ export async function GET(req: Request) {
         )
         .orderBy(asc(img.sort), asc(img.createdAt))
     : [];
+  const b = t.blogPostsInJaimini;
+  // Live posts only: published and their time has come (a scheduled post waits for a later build).
+  const posts = await db
+    .select()
+    .from(b)
+    .where(and(eq(b.status, 'published'), lte(b.publishAt, new Date())))
+    .orderBy(desc(b.publishAt));
   const slugOf = new Map(cats.map((x) => [x.id, x.slug]));
   const subName = new Map(subs.map((s) => [s.id, s.name]));
 
@@ -82,6 +82,19 @@ export async function GET(req: Request) {
       images: images
         .filter((i) => i.productId === r.id)
         .map((i) => ({ small: productImageUrl(env.SUPABASE_URL, i.path, 600), large: productImageUrl(env.SUPABASE_URL, i.path, 1200), width: i.width, height: i.height })),
+    })),
+    // The body is the editor's JSON (checked on every save); the website renders it with its own allowlist.
+    // Staff names are not sent: only a reviewing pharmacist's name, which the post shows on purpose.
+    posts: posts.map((x) => ({
+      slug: x.slug,
+      title: x.title,
+      excerpt: x.excerpt,
+      labels: x.labels,
+      body: x.body,
+      cover: x.coverPath ? { small: productImageUrl(env.SUPABASE_URL, x.coverPath, 600), large: productImageUrl(env.SUPABASE_URL, x.coverPath, 1200), alt: x.coverAlt } : null,
+      reviewerName: x.reviewerName,
+      publishedAt: x.publishAt!.toISOString(),
+      updatedAt: x.updatedAt.toISOString(),
     })),
   };
   return Response.json(body, { headers: { 'cache-control': 'no-store', 'x-robots-tag': 'noindex' } });

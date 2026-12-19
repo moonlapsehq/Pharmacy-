@@ -91,3 +91,13 @@ test('storage buckets exist with their limits', async () => {
   const [p] = await admin`select count(*)::int as n from pg_policies where schemaname = 'storage' and (qual like '%jaimini-%' or with_check like '%jaimini-%')`;
   assert.equal(p.n, 0, 'no storage policies should open jaimini buckets to browsers');
 });
+
+test('app can write blog posts, and only known statuses are accepted', async () => {
+  await app.begin(async (tx) => {
+    const [p] = await tx`insert into jaimini.blog_posts (slug, title) values ('db-test-post', 'DB test') returning status, labels, body`;
+    assert.equal(p.status, 'draft');
+    assert.deepEqual(p.labels, []);
+    await assert.rejects(tx`insert into jaimini.blog_posts (slug, title, status) values ('db-test-2', 'x', 'live')`, (e) => e.code === '23514');
+    throw Object.assign(new Error('rollback'), { rollback: true });
+  }).catch((e) => { if (!e.rollback) throw e; });
+});

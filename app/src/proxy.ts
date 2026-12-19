@@ -13,6 +13,7 @@ export function proxy(request: NextRequest) {
     `img-src 'self' blob: data: ${storage}`,
     "font-src 'self'",
     `connect-src 'self' ${storage}`,
+    'frame-src https://www.youtube-nocookie.com', // YouTube videos in blog posts (privacy-mode player only)
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

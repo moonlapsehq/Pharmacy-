@@ -206,7 +206,7 @@ run(async () => {
   await confirm(staff, 'Archive');
   check('staff can archive (after confirming)', await toast(staff, /Archived/));
   await staff.waitForLoadState('networkidle');
-  check('archived product opens read-only', await staff.locator('#name').isDisabled());
+  check('archived product opens read-only', await staff.locator('#name:disabled').waitFor({ timeout: 10000 }).then(() => true, () => false));
   await staff.getByRole('button', { name: 'More actions' }).click();
   const restore = await staff.getByRole('menuitem', { name: 'Restore' }).waitFor({ timeout: 10000 }).then(() => true, () => false);
   check('staff can restore but not delete', restore && !(await staff.getByRole('menuitem', { name: 'Delete for good' }).count()));

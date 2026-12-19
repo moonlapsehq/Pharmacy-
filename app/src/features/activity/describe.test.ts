@@ -20,3 +20,15 @@ test('secrets in a row are never shown', () => {
   const s = describe(row({ tableName: 'staff_invites', before: { token_hash: 'aaa' }, after: { token_hash: 'bbb' }, subjectName: 'Asha' }));
   assert.doesNotMatch(s, /aaa|bbb/);
 });
+
+test('blog posts: status changes read as steps, edits never dump the post body', () => {
+  const post = { title: 'Winter skin care', status: 'draft', body: { type: 'doc', content: [] }, labels: [] };
+  const row = (action: string, before: object | null, after: object | null) => ({ action, tableName: 'blog_posts', before, after, subjectName: null });
+  assert.equal(describe(row('INSERT', null, post)), 'Started blog post "Winter skin care"');
+  assert.equal(describe(row('UPDATE', post, { ...post, status: 'review' })), 'Sent blog post "Winter skin care" for review');
+  assert.equal(describe(row('UPDATE', { ...post, status: 'review' }, { ...post, status: 'published' })), 'Published blog post "Winter skin care"');
+  assert.equal(describe(row('UPDATE', { ...post, status: 'published' }, { ...post, status: 'trash' })), 'Moved blog post "Winter skin care" to the trash');
+  const edited = describe(row('UPDATE', post, { ...post, body: { type: 'doc', content: [{ type: 'paragraph' }] }, labels: ['Skin'] }));
+  assert.equal(edited, 'Edited blog post "Winter skin care" (text, labels)');
+  assert.equal(describe(row('DELETE', post, null)), 'Deleted blog post "Winter skin care" for good');
+});

@@ -26,6 +26,7 @@ export function describe(r: Row): string {
     if (after?.used_at && !before?.used_at) return `Access link for ${who} used or cancelled`;
     return `Updated an access link for ${who}`;
   }
+  if (r.tableName === 'blog_posts') return describePost(r.action, before, after);
   const NOUN: Record<string, string> = { products: 'product', categories: 'category', subcategories: 'subcategory' };
   if (r.tableName && NOUN[r.tableName]) {
     const row = after ?? before;
@@ -39,4 +40,17 @@ export function describe(r: Row): string {
   if (r.tableName === 'product_images') return r.action === 'INSERT' ? 'Added a product photo' : r.action === 'DELETE' ? 'Removed a product photo' : 'Reordered product photos';
   if (!r.tableName) return r.action.replace(/[._]/g, ' ');
   return `${r.action.toLowerCase()} on ${r.tableName.replace(/_/g, ' ')}`;
+}
+
+const STEP: Record<string, string> = { review: 'Sent {p} for review', published: 'Published {p}', draft: 'Moved {p} back to draft', trash: 'Moved {p} to the trash' };
+const POST_FIELD: Record<string, string> = { title: 'title', body: 'text', excerpt: 'search description', labels: 'labels', cover_path: 'cover photo', cover_alt: 'cover photo', slug: 'web address', publish_at: 'publish time' };
+
+/** Blog posts in steps ("Published blog post …"); an edit names what changed, never the text itself. */
+function describePost(action: string, before: Record<string, unknown> | null, after: Record<string, unknown> | null) {
+  const p = `blog post "${String((after ?? before)?.title ?? '')}"`;
+  if (action === 'INSERT') return `Started ${p}`;
+  if (action === 'DELETE') return `Deleted ${p} for good`;
+  if (before?.status !== after?.status && STEP[String(after?.status)]) return STEP[String(after?.status)].replace('{p}', p);
+  const fields = [...new Set(Object.keys(POST_FIELD).filter((k) => JSON.stringify(before?.[k]) !== JSON.stringify(after?.[k])).map((k) => POST_FIELD[k]))];
+  return fields.length ? `Edited ${p} (${fields.join(', ')})` : `Updated ${p}`;
 }

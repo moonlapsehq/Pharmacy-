@@ -46,6 +46,20 @@ export async function remove(bucket: Bucket, paths: string[]) {
   );
 }
 
+/** Names of the files directly inside a folder (up to 1000). */
+export async function list(bucket: Bucket, folder: string) {
+  const res = await ok(
+    await fetch(`${base}/object/list/${bucket}`, {
+      method: 'POST',
+      headers: { ...auth, 'content-type': 'application/json' },
+      body: JSON.stringify({ prefix: folder, limit: 1000 }),
+      cache: 'no-store',
+    }),
+    'list'
+  );
+  return ((await res.json()) as { name: string }[]).map((f) => `${folder}/${f.name}`);
+}
+
 export class TooLarge extends Error {}
 
 export const storageOrigin = new URL(env.SUPABASE_URL).origin;

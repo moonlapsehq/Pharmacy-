@@ -1,10 +1,11 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { FileSpreadsheet, ImagePlus, Plus } from 'lucide-react';
+import { FileSpreadsheet, ImagePlus, Newspaper, Plus } from 'lucide-react';
 import { PageHeader } from '@/components/layout/page-header';
 import { ActivityList } from '@/features/activity/components/activity-list';
 import { recentActivity } from '@/features/activity/queries';
 import { requireStaff } from '@/features/auth/dal';
+import { postCounts } from '@/features/blog/queries';
 import { can, ROLE_LABEL } from '@/features/auth/roles';
 import { QuickActions } from '@/features/overview/components/quick-actions';
 import { StatStrip } from '@/features/overview/components/stat-strip';
@@ -25,12 +26,13 @@ async function ownerData() {
 export default async function OverviewPage() {
   const me = await requireStaff();
   const owner = can(me.role, 'staff.manage');
-  const [catalog, publish, team] = await Promise.all([catalogCounts(), publishStatus(), owner ? ownerData() : null]);
+  const [catalog, publish, team, posts] = await Promise.all([catalogCounts(), publishStatus(), owner ? ownerData() : null, postCounts()]);
 
   const quick = [
     { href: '/products/new', label: 'Add a product', hint: 'Name, price, photos', icon: Plus, show: true },
     { href: '/products/import', label: 'Import from Excel', hint: 'Add or update many at once', icon: FileSpreadsheet, show: can(me.role, 'products.import') },
     { href: '/products?status=no-photo', label: 'Add missing photos', hint: `${catalog.noPhoto} products without one`, icon: ImagePlus, show: catalog.noPhoto > 0 },
+    { href: '/blog?view=review', label: 'Review blog posts', hint: `${posts.review} waiting for review`, icon: Newspaper, show: posts.review > 0 && can(me.role, 'blog.publish') },
   ].filter((q) => q.show);
 
   return (

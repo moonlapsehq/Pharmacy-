@@ -1,4 +1,4 @@
-import { pgTable, pgSchema, unique, pgPolicy, check, uuid, text, integer, boolean, timestamp, foreignKey, index, numeric, bigint, jsonb } from "drizzle-orm/pg-core"
+import { pgTable, pgSchema, uniqueIndex, unique, pgPolicy, check, uuid, text, integer, boolean, timestamp, foreignKey, index, numeric, jsonb, bigint } from "drizzle-orm/pg-core"
 import { sql } from "drizzle-orm"
 
 export const jaimini = pgSchema("jaimini");
@@ -16,6 +16,7 @@ export const categoriesInJaimini = jaimini.table("categories", {
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
 }, (table) => [
+	uniqueIndex("categories_name_key").using("btree", sql`lower(name)`),
 	unique("categories_slug_key").on(table.slug),
 	pgPolicy("jaimini_app_access", { as: "permissive", for: "all", to: ["jaimini_app"], using: sql`true`, withCheck: sql`true`  }),
 	check("categories_description_check", sql`length(description) <= 300`),
@@ -118,6 +119,48 @@ export const productImagesInJaimini = jaimini.table("product_images", {
 	check("product_images_height_check", sql`height > 0`),
 	check("product_images_path_check", sql`path ~ '^[0-9a-f-]{36}/[0-9a-f-]{36}$'::text`),
 	check("product_images_width_check", sql`width > 0`),
+]);
+
+export const blogPostsInJaimini = jaimini.table("blog_posts", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	slug: text().notNull(),
+	title: text().notNull(),
+	excerpt: text(),
+	body: jsonb().default({"type":"doc","content":[]}).notNull(),
+	coverPath: text("cover_path"),
+	coverAlt: text("cover_alt"),
+	labels: text().array().default([""]).notNull(),
+	status: text().default('draft').notNull(),
+	publishAt: timestamp("publish_at", { withTimezone: true, mode: 'date' }),
+	firstPublishedAt: timestamp("first_published_at", { withTimezone: true, mode: 'date' }),
+	authorId: uuid("author_id"),
+	approvedBy: uuid("approved_by"),
+	reviewerName: text("reviewer_name"),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+}, (table) => [
+	index("blog_posts_live").using("btree", table.status.asc().nullsLast().op("text_ops"), table.publishAt.asc().nullsLast().op("text_ops")),
+	foreignKey({
+			columns: [table.approvedBy],
+			foreignColumns: [usersInJaimini.id],
+			name: "blog_posts_approved_by_fkey"
+		}).onDelete("set null"),
+	foreignKey({
+			columns: [table.authorId],
+			foreignColumns: [usersInJaimini.id],
+			name: "blog_posts_author_id_fkey"
+		}).onDelete("set null"),
+	unique("blog_posts_slug_key").on(table.slug),
+	pgPolicy("jaimini_app_access", { as: "permissive", for: "all", to: ["jaimini_app"], using: sql`true`, withCheck: sql`true`  }),
+	check("blog_posts_check", sql`(status <> 'published'::text) OR (publish_at IS NOT NULL)`),
+	check("blog_posts_cover_alt_check", sql`length(cover_alt) <= 200`),
+	check("blog_posts_cover_path_check", sql`length(cover_path) <= 200`),
+	check("blog_posts_excerpt_check", sql`length(excerpt) <= 160`),
+	check("blog_posts_labels_check", sql`cardinality(labels) <= 10`),
+	check("blog_posts_reviewer_name_check", sql`length(reviewer_name) <= 120`),
+	check("blog_posts_slug_check", sql`(slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'::text) AND (length(slug) <= 80)`),
+	check("blog_posts_status_check", sql`status = ANY (ARRAY['draft'::text, 'review'::text, 'published'::text, 'trash'::text])`),
+	check("blog_posts_title_check", sql`(length(title) >= 1) AND (length(title) <= 160)`),
 ]);
 
 export const sessionsInJaimini = jaimini.table("sessions", {

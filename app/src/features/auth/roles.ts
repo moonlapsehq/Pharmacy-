@@ -17,6 +17,9 @@ export const PERMISSIONS = {
   'categories.manage': ['pharmacist', 'owner'],
   'staff.manage': ['owner'],
   'audit.view': ['owner'],
+  'blog.write': ['staff', 'pharmacist', 'owner'],
+  'blog.publish': ['pharmacist', 'owner'],
+  'blog.delete': ['owner'],
 } as const satisfies Record<string, readonly StaffRole[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

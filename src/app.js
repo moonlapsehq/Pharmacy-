@@ -1420,8 +1420,28 @@ function initGlobalEvents() {
   }
 }
 
+// Blog page: ?label=X shows only posts with that label. Without JS every post shows.
+function initBlogFilter() {
+  const list = document.querySelector('[data-blog-list]');
+  if (!list) return;
+  const label = new URLSearchParams(location.search).get('label') || '';
+  let shown = 0;
+  list.querySelectorAll('.post-card').forEach((card) => {
+    const match = !label || JSON.parse(card.dataset.labels || '[]').includes(label);
+    card.hidden = !match;
+    shown += match;
+  });
+  document.querySelectorAll('[data-blog-filter] [data-label]').forEach((a) => {
+    if (a.dataset.label === label) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  });
+  const empty = document.querySelector('[data-blog-empty]');
+  if (empty) empty.hidden = shown > 0;
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   initGlobalEvents();
+  initBlogFilter();
   initHeroRxQuick();
   initHomeTabs();
   initSlider();

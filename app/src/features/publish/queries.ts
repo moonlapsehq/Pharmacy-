@@ -14,7 +14,7 @@ export async function publishStatus() {
   const [{ n }] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(a)
-    .where(and(gt(a.at, since), inArray(a.tableName, ['products', 'categories', 'subcategories', 'product_images'])));
+    .where(and(gt(a.at, since), inArray(a.tableName, ['products', 'categories', 'subcategories', 'product_images', 'blog_posts'])));
   return { connected: !!env.VERCEL_DEPLOY_HOOK_URL, lastAt: last?.at ?? null, pending: n };
 }
 

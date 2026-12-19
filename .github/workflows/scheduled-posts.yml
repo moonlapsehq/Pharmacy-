@@ -1,0 +1,22 @@
+# Puts scheduled blog posts on the website when their time comes: once an hour it asks the
+# dashboard to rebuild the website if a post became due since the last rebuild.
+# Off until the repository variable SCHEDULED_POSTS is set to "on" and these secrets exist:
+#   DASHBOARD_URL  e.g. https://dashboard.example.com (no trailing slash)
+#   CRON_TOKEN     same value as the dashboard's CRON_TOKEN
+name: Scheduled blog posts
+on:
+  schedule:
+    - cron: '5 * * * *'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  publish-due-posts:
+    if: vars.SCHEDULED_POSTS == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ask the dashboard to publish due posts
+        env:
+          DASHBOARD_URL: ${{ secrets.DASHBOARD_URL }}
+          CRON_TOKEN: ${{ secrets.CRON_TOKEN }}
+        run: curl -fsS --max-time 60 -X POST -H "Authorization: Bearer $CRON_TOKEN" "$DASHBOARD_URL/api/publish/scheduled"

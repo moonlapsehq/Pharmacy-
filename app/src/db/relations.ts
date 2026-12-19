@@ -1,5 +1,5 @@
 import { relations } from "drizzle-orm/relations";
-import { categoriesInJaimini, subcategoriesInJaimini, productsInJaimini, productImagesInJaimini, usersInJaimini, sessionsInJaimini, accountsInJaimini, staffInvitesInJaimini } from "./schema";
+import { categoriesInJaimini, subcategoriesInJaimini, productsInJaimini, productImagesInJaimini, usersInJaimini, blogPostsInJaimini, sessionsInJaimini, accountsInJaimini, staffInvitesInJaimini } from "./schema";
 
 export const subcategoriesInJaiminiRelations = relations(subcategoriesInJaimini, ({one, many}) => ({
 	categoriesInJaimini: one(categoriesInJaimini, {
@@ -33,14 +33,26 @@ export const productImagesInJaiminiRelations = relations(productImagesInJaimini,
 	}),
 }));
 
-export const sessionsInJaiminiRelations = relations(sessionsInJaimini, ({one}) => ({
-	usersInJaimini: one(usersInJaimini, {
-		fields: [sessionsInJaimini.userId],
-		references: [usersInJaimini.id]
+export const blogPostsInJaiminiRelations = relations(blogPostsInJaimini, ({one}) => ({
+	usersInJaimini_approvedBy: one(usersInJaimini, {
+		fields: [blogPostsInJaimini.approvedBy],
+		references: [usersInJaimini.id],
+		relationName: "blogPostsInJaimini_approvedBy_usersInJaimini_id"
+	}),
+	usersInJaimini_authorId: one(usersInJaimini, {
+		fields: [blogPostsInJaimini.authorId],
+		references: [usersInJaimini.id],
+		relationName: "blogPostsInJaimini_authorId_usersInJaimini_id"
 	}),
 }));
 
 export const usersInJaiminiRelations = relations(usersInJaimini, ({many}) => ({
+	blogPostsInJaiminis_approvedBy: many(blogPostsInJaimini, {
+		relationName: "blogPostsInJaimini_approvedBy_usersInJaimini_id"
+	}),
+	blogPostsInJaiminis_authorId: many(blogPostsInJaimini, {
+		relationName: "blogPostsInJaimini_authorId_usersInJaimini_id"
+	}),
 	sessionsInJaiminis: many(sessionsInJaimini),
 	accountsInJaiminis: many(accountsInJaimini),
 	staffInvitesInJaiminis_createdBy: many(staffInvitesInJaimini, {
@@ -48,6 +60,13 @@ export const usersInJaiminiRelations = relations(usersInJaimini, ({many}) => ({
 	}),
 	staffInvitesInJaiminis_userId: many(staffInvitesInJaimini, {
 		relationName: "staffInvitesInJaimini_userId_usersInJaimini_id"
+	}),
+}));
+
+export const sessionsInJaiminiRelations = relations(sessionsInJaimini, ({one}) => ({
+	usersInJaimini: one(usersInJaimini, {
+		fields: [sessionsInJaimini.userId],
+		references: [usersInJaimini.id]
 	}),
 }));
 

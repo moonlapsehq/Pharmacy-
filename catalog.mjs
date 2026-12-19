@@ -17,6 +17,7 @@ function fromSample() {
     source: 'sample (data.js)',
     CATEGORIES: SAMPLE_CATEGORIES,
     PRODUCTS: SAMPLE_PRODUCTS.map((p) => ({ ...p, img: `/images/${p.image}.webp`, imgLarge: `/images/${p.image}.webp` })),
+    POSTS: [], // the sample site has no blog: its link and pages appear only with real posts
   };
 }
 
@@ -62,7 +63,29 @@ async function fromDashboard(url, token) {
   // A category added in the dashboard has no artwork: show its first product photo instead.
   for (const c of CATEGORIES) if (!c.image) c.img = PRODUCTS.find((p) => p.category === c.slug && p.img)?.img ?? null;
   if (!PRODUCTS.length) throw new Error('catalog: no published products; not replacing the live site with an empty shop');
-  return { source: `dashboard (${data.generatedAt})`, CATEGORIES, PRODUCTS };
+  return { source: `dashboard (${data.generatedAt})`, CATEGORIES, PRODUCTS, POSTS: readPosts(data.posts) };
+}
+
+const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/; // also a folder name in dist/: never anything else
+const isoDate = (v) => (typeof v === 'string' && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : null);
+
+/** Live blog posts from the feed, newest first. A post with a bad web address, title or date is skipped. */
+export function readPosts(posts) {
+  if (!Array.isArray(posts)) return [];
+  return posts
+    .map((p) => ({
+      slug: String(p?.slug ?? ''),
+      title: text(p?.title),
+      excerpt: text(p?.excerpt),
+      labels: Array.isArray(p?.labels) ? p.labels.filter((l) => typeof l === 'string' && l.trim()).slice(0, 10) : [],
+      body: p?.body && typeof p.body === 'object' ? p.body : { type: 'doc', content: [] },
+      cover: httpsUrl(p?.cover?.small) && httpsUrl(p?.cover?.large) ? { small: p.cover.small, large: p.cover.large, alt: text(p.cover.alt) } : null,
+      reviewerName: text(p?.reviewerName),
+      publishedAt: isoDate(p?.publishedAt),
+      updatedAt: isoDate(p?.updatedAt) ?? isoDate(p?.publishedAt),
+    }))
+    .filter((p) => SLUG.test(p.slug) && p.slug.length <= 80 && p.title && p.publishedAt)
+    .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
 }
 
 export async function loadCatalog(env = process.env) {

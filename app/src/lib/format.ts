@@ -15,3 +15,11 @@ export const formatRs = (v: string | number | null) => (v === null || v === '' ?
 
 /** plural(1, 'product') → "1 product"; plural(3, 'product') → "3 products". */
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** A `datetime-local` value ("2026-12-20T09:00") read as Nepal time (UTC+5:45). Invalid → Invalid Date. */
+export function nepalToUtc(local: string): Date {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(local);
+  if (!m) return new Date(NaN);
+  const [, y, mo, d, h, mi] = m.map(Number);
+  return new Date(Date.UTC(y, mo - 1, d, h, mi) - (5 * 60 + 45) * 60_000);
+}
