@@ -15,13 +15,7 @@ export async function publishStatus() {
     .select({ n: sql<number>`count(*)::int` })
     .from(a)
     .where(and(gt(a.at, since), inArray(a.tableName, ['products', 'categories', 'subcategories', 'product_images', 'blog_posts'])));
-  return { connected: !!env.WEBSITE_DEPLOY_HOOK_URL, lastAt: last?.at ?? null, pending: n };
-}
-
-/** Asks the website host to rebuild the site. Null when it couldn't be reached. */
-export function triggerWebsiteBuild() {
-  const headers: Record<string, string> = env.WEBSITE_DEPLOY_HOOK_TOKEN ? { authorization: `Bearer ${env.WEBSITE_DEPLOY_HOOK_TOKEN}` } : {};
-  return fetch(env.WEBSITE_DEPLOY_HOOK_URL!, { method: 'POST', headers, cache: 'no-store' }).catch(() => null);
+  return { connected: !!env.VERCEL_DEPLOY_HOOK_URL, lastAt: last?.at ?? null, pending: n };
 }
 
 export async function lastPublishWithin(seconds: number) {
