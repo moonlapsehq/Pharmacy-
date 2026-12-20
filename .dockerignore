@@ -1,0 +1,8 @@
+app
+db
+docs
+node_modules
+dist
+images/raw
+.git
+.env*
