@@ -9,8 +9,20 @@ import * as schema from './schema';
 const globalForDb = globalThis as unknown as { pg?: ReturnType<typeof postgres> };
 // Use Supabase's SESSION pooler (port 5432) or a direct connection: through the transaction pooler
 // (6543) backends got stuck mid-query ("active / ClientRead") for minutes. One query in flight per
-// connection, parallel work spreads over the 5 connections; prepare: false keeps either pooler safe.
-const client = globalForDb.pg ?? postgres(env.DATABASE_URL, { prepare: false, max: 5, connect_timeout: 10, max_pipeline: 1 } as Parameters<typeof postgres>[1] /* max_pipeline: runtime option, missing from the 3.4 types */);
+// connection, parallel work spreads over the pool; prepare: false keeps either pooler safe.
+// The session pooler allows 15 clients in all. On Vercel every server instance has its own pool,
+// so each keeps at most 2 and closes them after 5 idle seconds instead of holding them.
+// ponytail: fine for a staff dashboard; many busy instances at once would need the transaction pooler.
+const onVercel = !!process.env.VERCEL;
+const client =
+  globalForDb.pg ??
+  postgres(env.DATABASE_URL, {
+    prepare: false,
+    max: onVercel ? 2 : 5,
+    idle_timeout: onVercel ? 5 : 30,
+    connect_timeout: 10,
+    max_pipeline: 1,
+  } as Parameters<typeof postgres>[1] /* max_pipeline: runtime option, missing from the 3.4 types */);
 if (process.env.NODE_ENV !== 'production') globalForDb.pg = client;
 
 export const db = drizzle(client, { schema: { ...schema, ...relations } });

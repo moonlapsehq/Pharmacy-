@@ -93,7 +93,6 @@ run(async () => {
     const slides = await w.locator('[data-slides] > article').count();
     check('home: offer slide uses the real on-offer product', (await w.locator('.slide-title').first().textContent()).includes('E2E Offer Thermometer, now Rs. 500'));
     check('home: slide dots match slides', (await w.locator('[data-dot]').count()) === slides, String(slides));
-    check('home: no sample nebulizer', !(await w.content()).includes('Portable Nebulizer'));
     const askCard = w.locator('.prod-card[data-sku="E2E-ASK-1"]').first();
     await askCard.waitFor();
     check('card without price says Ask the price', /Ask the price/.test(await askCard.textContent()));
@@ -171,7 +170,7 @@ run(async () => {
     check('no browser errors on website', errors.length === 0, errors.join(' | '));
   } finally {
     server.kill();
-    build({ CATALOG_URL: '' }); // put the local site back on the sample catalog
+    build({ CATALOG_URL: '' }); // put the local site back as it was (no dashboard: an empty shop)
   }
   await browser.close();
   await closeDb();

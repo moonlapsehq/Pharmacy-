@@ -330,11 +330,9 @@ function layout({ title, description, path, bodyClass = '', content, ogImage = `
 // With the dashboard catalog: the first product marked "On offer" that has a price below MRP and a photo.
 // No such product = no offer slide (never an invented offer).
 const isOffer = (p) => p.specialOffer && hasPrice(p) && p.mrp > p.price && p.img;
-const OFFER = PRODUCTS.find((p) => p.sku === 'JP-DEV-001' && isOffer(p)) || PRODUCTS.find(isOffer) || null;
-const OFFER_TITLE = OFFER?.sku === 'JP-DEV-001' ? 'Portable nebulizer' : OFFER?.name;
-const OFFER_POINTS = OFFER?.sku === 'JP-DEV-001'
-  ? ['For breathing treatment at home', 'Mask and accessories in the box', 'Order here, we confirm on WhatsApp']
-  : [OFFER?.pack, 'Order here, we confirm on WhatsApp'].filter(Boolean);
+const OFFER = PRODUCTS.find(isOffer) || null;
+const OFFER_TITLE = OFFER?.name;
+const OFFER_POINTS = [OFFER?.pack, 'Order here, we confirm on WhatsApp'].filter(Boolean);
 const SURGICAL = PRODUCTS.filter((p) => p.category === 'surgical-products' && p.img).slice(0, 3);
 // The member slide's example bill uses a real product and its real price.
 const BILL = (OFFER && isItemDiscountEligible(OFFER, DISCOUNT_CONFIG) ? OFFER : null) || PRODUCTS.find((p) => hasPrice(p) && p.price > 0 && isItemDiscountEligible(p, DISCOUNT_CONFIG)) || null;

@@ -22,7 +22,15 @@ export function LoginForm({ note }: { note?: string }) {
     });
     if (error) {
       setBusy(false);
-      setError(error.status === 429 ? 'Too many attempts. Wait a few minutes and try again.' : 'Wrong email or password, or this account is deactivated.');
+      setError(
+        error.status === 429
+          ? 'Too many attempts. Wait a few minutes and try again.'
+          : error.code === 'INVALID_ORIGIN'
+            ? 'This address can\'t be used to sign in. Open the dashboard from its main link and try again.'
+            : error.status === 401 || error.status === 403
+              ? 'Wrong email or password, or this account is deactivated.'
+              : 'Could not sign in right now. Try again in a minute.'
+      );
       return;
     }
     if (data) reloadAt('/');

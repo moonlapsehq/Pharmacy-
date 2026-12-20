@@ -35,3 +35,9 @@
 ## Media Sources
 - `images/hero-pharmacy-*.webp`, `images/about-care-*.webp`, and `images/prod-*.webp`: Cohesive clinical studio visuals generated for the demo storefront (`image-generator`) with zero third-party watermarks or text artifacts.
 - Brand logo (`images/logo.webp`, `favicon.png`, `apple-touch-icon.png`): the owner's real black-and-white seal, sent to Sandesh as `IMG_9900.PNG` on 2026-12-13, cut out as a circle (original kept in `images/raw/logo-real.png`). It replaces Antigravity's earlier redrawn SVG version.
+
+## Live catalog (from 2026-12-20)
+- The website's products now come only from the dashboard; the sample products in `data.js` were removed.
+- Portable Nebulizer Machine (entered in the dashboard 2026-12-20): Rs 700, MRP Rs 850, "portable & compact, can be used at home, easy to carry, with mask and essential accessories" — all from the Facebook reel https://www.facebook.com/reel/2605821319924408 (Dec 9, 2026). Photo: a still at 0:60 of that reel, no text on it (`images/raw/portable-nebulizer-from-fb-reel.jpg`).
+- No other products with photos or prices were found on their Facebook (photos are health camps and posters) or Instagram (15 posts, posters). More products need the owner's list.
+- Also entered 2026-12-20, at Sandesh's request so the shop can be seen with more than one item: 5 plain, unbranded items a surgical-supplies pharmacy sells (Digital Blood Pressure Monitor, Fingertip Pulse Oximeter, First Aid Kit Box, Knee Support Brace, Crepe Bandage/Gauze/Surgical Gloves). No brand and no price ("Ask the price on WhatsApp"). Their photos are the illustrative product pictures generated for the original demo (`images/raw/prod-*.jpg`), not photos of Jaimini's own stock. Replace them with the owner's real products, prices and photos.

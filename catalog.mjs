@@ -3,7 +3,7 @@
 // Not set: the sample catalog in data.js (the original preview site).
 // The build stops if the dashboard can't be read or has nothing published, so Vercel
 // keeps serving the last good site instead of an empty shop.
-import { CATEGORIES as SAMPLE_CATEGORIES, PRODUCTS as SAMPLE_PRODUCTS } from './data.js';
+import { CATEGORIES as SAMPLE_CATEGORIES } from './data.js';
 
 const httpsUrl = (v) => (typeof v === 'string' && /^https:\/\/[^\s"'<>]+$/.test(v) ? v : null);
 const text = (v) => (typeof v === 'string' && v.trim() ? v : '');
@@ -16,9 +16,9 @@ const artFor = (slug) => SAMPLE_CATEGORIES.find((c) => c.slug === slug)?.image ?
 
 function fromSample() {
   return {
-    source: 'sample (data.js)',
+    source: 'no dashboard (CATALOG_URL not set): an empty shop',
     CATEGORIES: SAMPLE_CATEGORIES,
-    PRODUCTS: SAMPLE_PRODUCTS.map((p) => ({ ...p, img: `/images/${p.image}.webp`, imgLarge: `/images/${p.image}.webp` })),
+    PRODUCTS: [], // products come only from the dashboard
     POSTS: [], // the sample site has no blog: its link and pages appear only with real posts
   };
 }

@@ -9,11 +9,11 @@ import {
   buildWhatsAppMessage,
   whatsAppUrl,
 } from './order.js';
-import { DISCOUNT_CONFIG, PRODUCTS } from '../data.js';
+import { DISCOUNT_CONFIG } from '../data.js';
 
-const neb = PRODUCTS.find((p) => p.sku === 'JP-DEV-001'); // Rs 700, eligible
-const formula = PRODUCTS.find((p) => p.sku === 'JP-INF-001'); // Rs 920, excluded category
-const rxItem = PRODUCTS.find((p) => p.sku === 'JP-MED-003'); // Rs 450, rxRequired
+const neb = { sku: 'T-NEB', name: 'Portable Nebulizer Machine', pack: '1 machine', category: 'medical-devices', price: 700, rxRequired: false, discountEligible: true }; // eligible
+const formula = { sku: 'T-INF', name: 'Infant formula', pack: '400 g', category: 'infant-formula', price: 920, rxRequired: false, discountEligible: false }; // excluded category
+const rxItem = { sku: 'T-RX', name: 'Rx medicine', pack: '10 tablets', category: 'medical-items', price: 450, rxRequired: true, discountEligible: true }; // rxRequired
 
 test('guest receives 0% discount across all items', () => {
   const totals = calculateTotals([{ ...neb, qty: 2 }], { isMember: false, discountConfig: DISCOUNT_CONFIG });
