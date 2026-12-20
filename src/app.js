@@ -321,18 +321,17 @@ function syncGlobalUI() {
 
   document.querySelectorAll('[data-open-cart]').forEach((btn) => {
     btn.setAttribute('aria-label', `Open shopping cart, ${count} items`);
+    if (btn.title) btn.title = count ? `Cart, ${count} item${count === 1 ? '' : 's'}` : 'Cart';
   });
 
   document.querySelectorAll('[data-auth-link]').forEach((el) => {
-    if (memberActive) {
-      el.href = '/account/';
-      el.classList.add('icon-btn--member');
-      el.innerHTML = `${ic('i-user')}<span>${esc(auth.user.name.split(' ')[0])} · ${PCT}</span>`;
-    } else {
-      el.href = '/login/';
-      el.classList.remove('icon-btn--member');
-      el.innerHTML = `${ic('i-user')}<span>Sign In</span>`;
-    }
+    const text = memberActive ? `${auth.user.name.split(' ')[0]} · ${PCT}` : 'Sign In';
+    el.href = memberActive ? '/account/' : '/login/';
+    el.classList.toggle('icon-btn--member', memberActive);
+    // The header shows only the icon; the drawer shows the words too.
+    const iconOnly = el.hasAttribute('data-icon-only');
+    if (iconOnly) el.title = memberActive ? `Your account · ${PCT} member price` : 'Sign In';
+    el.innerHTML = `${ic('i-user')}<span${iconOnly ? ' class="sr-only"' : ''}>${esc(iconOnly && memberActive ? `Your account, ${text}` : text)}</span>`;
   });
 
   renderDrawer();

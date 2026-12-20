@@ -75,14 +75,12 @@ const SVG_SPRITE = `<svg xmlns="http://www.w3.org/2000/svg" style="display:none"
 
 function layout({ title, description, path, bodyClass = '', content, ogImage = `${SITE.url}/images/og.jpg`, ogType = 'website', pageLd = null }) {
   const canonical = `${SITE.url}${path}`;
+  // [label, href, dropdown items?]. Prescription lives on the upload icon; Contact and FAQ sit under About.
   const navLinks = [
     ['Shop', '/shop/'],
-    ['Categories', '/categories/'],
-    ['Prescription', '/prescription/'],
+    ['Categories', '/categories/', CATEGORIES.map((c) => [c.name, `/shop/?cat=${encodeURIComponent(c.slug)}`])],
     ...(POSTS.length ? [['Blog', '/blog/']] : []),
-    ['About', '/about/'],
-    ['Contact', '/contact/'],
-    ['FAQ', '/faq/'],
+    ['About', '/about/', [['About us', '/about/'], ['Contact & location', '/contact/'], ['FAQ', '/faq/']]],
   ];
 
   const jsonLd = {
@@ -148,16 +146,16 @@ function layout({ title, description, path, bodyClass = '', content, ogImage = `
 
       <nav class="top-nav" aria-label="Primary navigation">
         ${navLinks
-          .map(([label, href]) => {
-            if (href === '/categories/') {
-              return `<div class="nav-dropdown">
-                <a class="nav-link" href="/categories/" ${path === '/categories/' ? 'aria-current="page"' : ''}>Categories</a>
+          .map(([label, href, items]) => {
+            const current = path === href || items?.some(([, h]) => h === path);
+            const link = `<a class="nav-link${items ? ' nav-link--drop' : ''}" href="${href}" ${current ? 'aria-current="page"' : ''}>${esc(label)}</a>`;
+            if (!items) return link;
+            return `<div class="nav-dropdown">
+                ${link}
                 <div class="nav-menu">
-                  ${CATEGORIES.map((c) => `<a href="/shop/?cat=${encodeURIComponent(c.slug)}"><span>${esc(c.name)}</span></a>`).join('')}
+                  ${items.map(([l, h]) => `<a href="${h}"><span>${esc(l)}</span></a>`).join('')}
                 </div>
               </div>`;
-            }
-            return `<a class="nav-link" href="${href}" ${path === href ? 'aria-current="page"' : ''}>${esc(label)}</a>`;
           })
           .join('')}
       </nav>
@@ -173,10 +171,9 @@ function layout({ title, description, path, bodyClass = '', content, ogImage = `
         </div>
         <button type="button" class="icon-btn icon-btn--sq search-toggle" data-toggle-search aria-label="Search products">${ic('i-search')}</button>
         <a class="icon-btn icon-btn--sq icon-btn--rx" href="/prescription/" aria-label="Upload prescription" title="Upload prescription">${ic('i-upload')}</a>
-        <a class="icon-btn hide-sm" href="/login/" data-auth-link>${ic('i-user')}<span>Sign In</span></a>
-        <button type="button" class="icon-btn icon-btn--cart" data-open-cart aria-label="Open shopping cart">
+        <a class="icon-btn icon-btn--sq hide-sm" href="/login/" data-auth-link data-icon-only title="Sign In">${ic('i-user')}<span class="sr-only">Sign In</span></a>
+        <button type="button" class="icon-btn icon-btn--sq icon-btn--cart" data-open-cart aria-label="Open shopping cart" title="Cart">
           ${ic('i-bag')}
-          <span class="hide-sm">Cart</span>
           <span class="cart-badge num" data-cart-count hidden>0</span>
         </button>
         <button type="button" class="icon-btn icon-btn--sq menu-btn" data-open-nav aria-label="Open navigation menu">${ic('i-menu')}</button>
@@ -674,39 +671,38 @@ const productHtml = layout({
 // --- 4. CATEGORIES PAGE ---
 const categoriesHtml = layout({
   title: `Product Categories & Subcategories | ${SITE.titleCaseName}`,
-  description: 'Explore all 8 organized product categories and subcategories at Jaimini Pharmacy, Pokhara-17.',
+  description: `Explore all ${CATEGORIES.length} product categories and subcategories at Jaimini Pharmacy, Pokhara-17.`,
   path: '/categories/',
   content: `
     <section class="page-head">
       <div class="wrap">
         ${crumbsNav([['Home', '/'], ['Product Categories', '/categories/']])}
         <h1 class="sec-title">Product Categories &amp; Subcategories</h1>
-        <p class="sec-sub">Select any department or subcategory below to browse products.</p>
+        <p class="sec-sub">Pick a category, or jump straight to a subcategory.</p>
       </div>
     </section>
     <section class="sec">
-      <div class="wrap" style="display:grid;grid-template-columns:minmax(0,1fr);gap:16px;">
-        ${CATEGORIES.map(
-          (c) => `<div class="policy-card" style="display:grid;gap:14px;">
-            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
-              <div style="display:flex;align-items:center;gap:16px;">
-                ${catPic(c, `alt="${esc(c.name)}" width="72" height="72" style="width:72px;height:72px;border-radius:8px;object-fit:cover;background:var(--ice);"`, 'thumb-72')}
-                <div>
-                  <h2 style="margin:0;color:var(--ink);font-size:20px;">${esc(c.name)}</h2>
-                  <p style="margin:4px 0 0;color:var(--muted);font-size:14px;">${esc(c.shortDesc)}</p>
-                </div>
-              </div>
-              <a class="btn btn-primary btn-sm" href="/shop/?cat=${encodeURIComponent(c.slug)}">Browse ${esc(c.name)}</a>
-            </div>
-            <div style="display:flex;flex-wrap:wrap;gap:8px;padding-top:12px;border-top:1px solid var(--ice);">
-              ${c.subcategories
-                .map(
-                  (sub) => `<a class="chip" href="/shop/?cat=${encodeURIComponent(c.slug)}&sub=${encodeURIComponent(sub)}">${esc(sub)}</a>`
-                )
-                .join('')}
-            </div>
-          </div>`
-        ).join('')}
+      <div class="wrap">
+        <div class="cat-grid">
+        ${CATEGORIES.map((c) => {
+          const shop = `/shop/?cat=${encodeURIComponent(c.slug)}`;
+          const count = PRODUCTS.filter((p) => p.category === c.slug).length;
+          return `<article class="cat-card">
+            <a class="cat-card-main" href="${shop}">
+              <span class="cat-card-media">${catPic(c, 'alt="" width="600" height="600" loading="lazy"', 'cat-card-ph')}</span>
+              <span class="cat-card-body">
+                <h2 class="cat-card-title">${esc(c.name)}</h2>
+                ${count ? `<span class="cat-card-count">${count} product${count === 1 ? '' : 's'}</span>` : ''}
+                ${c.shortDesc ? `<span class="cat-card-desc">${esc(c.shortDesc)}</span>` : ''}
+              </span>
+            </a>
+            ${c.subcategories.length ? `<ul class="cat-card-subs" aria-label="${esc(c.name)} subcategories">
+              ${c.subcategories.map((sub) => `<li><a href="${shop}&amp;sub=${encodeURIComponent(sub)}">${esc(sub)}</a></li>`).join('')}
+            </ul>` : ''}
+            <a class="cat-card-cta" href="${shop}">Shop all <span aria-hidden="true">→</span><span class="sr-only"> ${esc(c.name)}</span></a>
+          </article>`;
+        }).join('')}
+        </div>
       </div>
     </section>
   `,
