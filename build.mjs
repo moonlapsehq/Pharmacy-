@@ -11,6 +11,12 @@ import { SITE, DISCOUNT_CONFIG, SERVICES, FAQ, POLICIES } from './data.js';
     SITE.url = fromEnv.replace(/\/$/, '');
   }
 }
+// Backend origin for member auth API calls (derived from CATALOG_URL, or overridden by API_URL).
+const API_URL = (() => {
+  const fromEnv = process.env.API_URL || (process.env.CATALOG_URL ? new URL(process.env.CATALOG_URL).origin : 'https://admin.jaiminipharmacy.com');
+  if (!/^https?:\/\/[a-z0-9.-]+(:\d+)?\/?$/i.test(fromEnv)) throw new Error(`API_URL must look like https://admin.example.com, got ${fromEnv}`);
+  return fromEnv.replace(/\/$/, '');
+})();
 import { loadCatalog, BANNER_SLOTS } from './catalog.mjs';
 import { money, whatsAppUrl, isItemDiscountEligible, memberRate, pctLabel } from './src/order.js';
 import { productCard, productMedia, hasPrice, productDetail, productUrl } from './src/card.js';
@@ -877,7 +883,7 @@ const loginHtml = layout({
     <section class="sec">
       <div class="wrap bento-2" style="align-items:start;">
         <div class="rx-box">
-          <form id="login-form" class="form-grid" novalidate>
+          <form id="login-form" class="form-grid" novalidate data-async-form>
             <h2 style="margin:0;font-size:22px;">Sign In to Your Account</h2>
             <div class="field"><label for="login-id">Mobile Number or Email *</label><input id="login-id" required autocomplete="username" placeholder="98XXXXXXXX or email"></div>
             <div class="field"><label for="login-pw">Password *</label><input id="login-pw" type="password" required autocomplete="current-password" placeholder="Enter your password"></div>
@@ -886,27 +892,28 @@ const loginHtml = layout({
               <button type="submit" class="btn btn-primary">Log In</button>
               <button type="button" class="btn btn-line" id="forgot-btn" aria-expanded="false" aria-controls="forgot-panel">Forgot Password?</button>
             </div>
-            <p style="margin:6px 0 0;font-size:14px;color:var(--muted);">Prefer to shop without an account? <a href="/shop/" style="display:inline-flex;align-items:center;min-height:44px;color:var(--blue);font-weight:700;">Continue as Guest →</a></p>
+            <p style="margin:6px 0 0;font-size:14px;color:var(--muted);">Stay signed in for 30 days on this device. Prefer to shop without an account? <a href="/shop/" style="display:inline-flex;align-items:center;min-height:44px;color:var(--blue);font-weight:700;">Continue as Guest →</a></p>
           </form>
           <div id="forgot-panel" class="form-grid" style="margin-top:20px;padding-top:20px;border-top:1px solid var(--ice);" hidden>
             <h2 style="margin:0;font-size:20px;">Reset Your Password</h2>
-            <form id="reset-request-form" class="form-grid" novalidate>
-              <div class="field"><label for="reset-id">Registered Mobile Number or Email *</label><input id="reset-id" required autocomplete="username" placeholder="98XXXXXXXX or email"></div>
-              <button type="submit" class="btn btn-primary">Send Reset Code</button>
-            </form>
-            <form id="reset-confirm-form" class="form-grid" novalidate hidden>
-              <p id="reset-sent-to" style="margin:0;font-size:14px;color:var(--muted);"></p>
-              <div class="field"><label for="reset-code">6-digit Code *</label><input id="reset-code" required inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}"></div>
+            <p style="margin:0;font-size:14px;color:var(--muted);">Message us on WhatsApp with your registered name, email, or mobile number and our pharmacy team will send you a one-time password reset link.</p>
+            <div>
+              <a class="btn btn-wa" href="${esc(whatsAppUrl(`Namaste ${SITE.titleCaseName}, I forgot my member account password and would like a password reset link.`))}" target="_blank" rel="noopener">${ic('i-wa')}<span>Request Reset Link on WhatsApp</span></a>
+            </div>
+          </div>
+          <div id="reset-token-panel" class="form-grid" style="margin-top:20px;padding-top:20px;border-top:1px solid var(--ice);" hidden>
+            <h2 style="margin:0;font-size:20px;">Set a New Password</h2>
+            <p style="margin:0;font-size:14px;color:var(--muted);">Choose a new password (at least 8 characters) to sign in to your member account.</p>
+            <form id="reset-token-form" class="form-grid" novalidate data-async-form>
               <div class="form-row-2">
-                <div class="field"><label for="reset-pw">New Password *</label><input id="reset-pw" type="password" required minlength="6" autocomplete="new-password" placeholder="Min 6 characters"></div>
-                <div class="field"><label for="reset-pw2">Confirm New Password *</label><input id="reset-pw2" type="password" required minlength="6" autocomplete="new-password"></div>
+                <div class="field"><label for="reset-new-pw">New Password *</label><input id="reset-new-pw" type="password" required minlength="8" autocomplete="new-password" placeholder="Min 8 characters"></div>
+                <div class="field"><label for="reset-new-pw2">Confirm New Password *</label><input id="reset-new-pw2" type="password" required minlength="8" autocomplete="new-password" placeholder="Re-enter password"></div>
               </div>
-              <div style="display:flex;flex-wrap:wrap;gap:10px;">
-                <button type="submit" class="btn btn-primary">Set New Password</button>
-                <button type="button" class="btn btn-line" id="reset-resend">Send the code again</button>
+              <div id="reset-msg" role="status" hidden></div>
+              <div>
+                <button type="submit" class="btn btn-primary">Save New Password &amp; Sign In</button>
               </div>
             </form>
-            <div id="reset-msg" role="status" hidden></div>
           </div>
         </div>
 
@@ -944,16 +951,16 @@ const registerHtml = layout({
     <section class="sec">
       <div class="wrap bento-2" style="align-items:start;">
         <div class="rx-box">
-          <form id="register-form" class="form-grid" novalidate>
+          <form id="register-form" class="form-grid" novalidate data-async-form>
             <h2 style="margin:0;font-size:22px;">Customer Registration</h2>
             <div class="field"><label for="reg-name">Full Name *</label><input id="reg-name" required autocomplete="name" placeholder="e.g. Sita Gurung"></div>
             <div class="form-row-2">
               <div class="field"><label for="reg-mobile">Mobile Number *</label><input id="reg-mobile" type="tel" required autocomplete="tel" placeholder="98XXXXXXXX"></div>
-              <div class="field"><label for="reg-email">Email Address (Optional)</label><input id="reg-email" type="email" autocomplete="email" placeholder="name@example.com"></div>
+              <div class="field"><label for="reg-email">Email Address *</label><input id="reg-email" type="email" required autocomplete="email" placeholder="name@example.com"></div>
             </div>
             <div class="form-row-2">
-              <div class="field"><label for="reg-pw">Password *</label><input id="reg-pw" type="password" required minlength="6" autocomplete="new-password" placeholder="Min 6 characters"></div>
-              <div class="field"><label for="reg-pw2">Confirm Password *</label><input id="reg-pw2" type="password" required minlength="6" autocomplete="new-password" placeholder="Re-enter password"></div>
+              <div class="field"><label for="reg-pw">Password *</label><input id="reg-pw" type="password" required minlength="8" autocomplete="new-password" placeholder="Min 8 characters"></div>
+              <div class="field"><label for="reg-pw2">Confirm Password *</label><input id="reg-pw2" type="password" required minlength="8" autocomplete="new-password" placeholder="Re-enter password"></div>
             </div>
             <label style="display:flex;gap:10px;align-items:flex-start;font-size:14px;"><input id="reg-terms" type="checkbox" required style="margin-top:3px;width:18px;height:18px;flex:none;"><span>I agree to the <a href="/terms/" style="color:var(--blue);font-weight:600;">Terms &amp; Conditions</a> and <a href="/privacy-policy/" style="color:var(--blue);font-weight:600;">Privacy Policy</a>.</span></label>
             <div id="reg-msg" hidden></div>
@@ -1352,7 +1359,7 @@ cpSync('src', `${OUT}/src`, {
 });
 cpSync('data.js', `${OUT}/data.js`);
 // The browser code reads the catalog from here (same data the pages were built from).
-writeFileSync(`${OUT}/catalog.js`, `// Generated by build.mjs from ${CATALOG_SOURCE}. Do not edit.\nexport const CATEGORIES = ${JSON.stringify(CATEGORIES)};\nexport const PRODUCTS = ${JSON.stringify(PRODUCTS)};\nexport const MEMBER_PCT = ${JSON.stringify(STD_PCT)};\n`);
+writeFileSync(`${OUT}/catalog.js`, `// Generated by build.mjs from ${CATALOG_SOURCE}. Do not edit.\nexport const CATEGORIES = ${JSON.stringify(CATEGORIES)};\nexport const PRODUCTS = ${JSON.stringify(PRODUCTS)};\nexport const MEMBER_PCT = ${JSON.stringify(STD_PCT)};\nexport const API_URL = ${JSON.stringify(API_URL)};\n`);
 
 for (const [rel, html] of PAGES) {
   const full = `${OUT}/${rel}`;

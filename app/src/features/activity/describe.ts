@@ -50,6 +50,10 @@ export function describe(r: Row): string {
     return c.length ? `Changed ${label}: ${c.join(', ')}` : `Updated ${label}`;
   }
   if (r.action === 'site.publish') return 'Published the changes to the website';
+  if (r.action === 'member.deactivate') return `Deactivated member ${String(after?.name ?? 'account')}`;
+  if (r.action === 'member.reactivate') return `Reactivated member ${String(after?.name ?? 'account')}`;
+  if (r.action === 'member.signout') return `Signed out member ${String(after?.name ?? 'account')} everywhere`;
+  if (r.action === 'member.reset_link') return `Created a password reset link for member ${String(after?.name ?? 'account')}`;
   if (r.tableName === 'product_images') return r.action === 'INSERT' ? 'Added a product photo' : r.action === 'DELETE' ? 'Removed a product photo' : 'Reordered product photos';
   if (!r.tableName) return r.action.replace(/[._]/g, ' ');
   return `${r.action.toLowerCase()} on ${r.tableName.replace(/_/g, ' ')}`;

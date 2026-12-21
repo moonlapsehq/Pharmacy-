@@ -119,20 +119,11 @@ export function stableOrderRef(fingerprint, existingSession = null, now = new Da
 
 export function buildWhatsAppMessage({
   orderRef,
-  customer,
+  customer = null,
   totals,
   isMember = false,
   rxSummary = null,
 }) {
-  const name = (customer?.name || '').trim() || 'Customer';
-  const mobile = (customer?.mobile || '').trim() || 'Not provided';
-  const fulfillment = customer?.fulfillment === 'pickup' ? 'Store Pickup (Birauta, Pokhara-17)' : 'Home Delivery';
-  const address =
-    customer?.fulfillment === 'pickup'
-      ? 'Store Pickup at Jaimini Pharmacy, Urban Health Centre Chowk, Birauta, Pokhara-17'
-      : (customer?.address || '').trim() || 'Address to be confirmed';
-  const notes = (customer?.notes || '').trim();
-
   const itemLines = totals.lines.map((l, idx) => {
     const tags = [];
     if (l.rxRequired) tags.push('Rx Required');
@@ -145,32 +136,54 @@ export function buildWhatsAppMessage({
     `Namaste ${SITE.titleCaseName} (${SITE.nepaliName}),`,
     'I would like to place an order from your website:',
     '',
+    `Customer Type: ${isMember ? 'Member' : 'Non-Member (Guest)'}`,
     `Order Reference: #${orderRef}`,
     'Order Status: Pending Confirmation',
     '',
-    'Customer Details:',
-    `- Name: ${name}`,
-    `- Mobile: ${mobile}`,
-    `- Fulfillment: ${fulfillment}`,
-    `- Delivery Address: ${address}`,
-    '',
-    'Order Items:',
-    ...itemLines,
-    '',
-    `Subtotal: ${money(totals.subtotal)}`,
   ];
 
-  if (totals.discountAmount > 0) {
-    lines.push(
-      totals.discountRate === null
-        ? `Member Discount: -${money(totals.discountAmount)}`
-        : `Member Discount (${pctLabel(totals.discountRate)} on eligible items): -${money(totals.discountAmount)}`
-    );
-  } else if (isMember && totals.hasExcludedItems) {
-    lines.push('Member Discount: Rs. 0 (selected items are excluded under pharmacy compliance rules)');
+  if (isMember) {
+    const name = (customer?.name || '').trim() || 'Member';
+    const email = (customer?.email || '').trim();
+    const mobile = (customer?.mobile || customer?.phone || '').trim() || 'Not provided';
+    const fulfillmentRaw = customer?.fulfillment;
+    const addressRaw = (customer?.address || '').trim();
+
+    lines.push('Member Details:');
+    lines.push(`- Name: ${name}`);
+    if (email) lines.push(`- Email: ${email}`);
+    lines.push(`- Mobile: ${mobile}`);
+    if (fulfillmentRaw === 'pickup') {
+      lines.push('- Fulfillment: Store Pickup (Birauta, Pokhara-17)');
+      lines.push('- Delivery Address: Store Pickup at Jaimini Pharmacy, Urban Health Centre Chowk, Birauta, Pokhara-17');
+    } else if (fulfillmentRaw === 'delivery') {
+      lines.push('- Fulfillment: Home Delivery');
+      if (addressRaw) lines.push(`- Delivery Address: ${addressRaw}`);
+    } else if (addressRaw) {
+      lines.push(`- Delivery Address: ${addressRaw}`);
+    }
+    lines.push('');
   }
 
-  lines.push(`Final Order Total: ${money(totals.total)}`);
+  lines.push('Order Items:');
+  lines.push(...itemLines);
+  lines.push('');
+
+  if (isMember) {
+    lines.push(`Subtotal: ${money(totals.subtotal)}`);
+    if (totals.discountAmount > 0) {
+      lines.push(
+        totals.discountRate === null
+          ? `Member Discount: -${money(totals.discountAmount)}`
+          : `Member Discount (${pctLabel(totals.discountRate)} on eligible items): -${money(totals.discountAmount)}`
+      );
+    } else if (totals.hasExcludedItems) {
+      lines.push('Member Discount: Rs. 0 (selected items are excluded under pharmacy compliance rules)');
+    }
+    lines.push(`Final Order Total: ${money(totals.total)}`);
+  } else {
+    lines.push(`Total: ${money(totals.total)}`);
+  }
 
   // Never include any public prescription URL in WhatsApp messages.
   if (rxSummary && rxSummary.fileCount > 0) {
@@ -183,6 +196,7 @@ export function buildWhatsAppMessage({
     lines.push('Prescription Note: Cart contains prescription-required item(s). I will provide a valid doctor prescription for verification.');
   }
 
+  const notes = isMember ? (customer?.notes || '').trim() : '';
   if (notes) {
     lines.push('');
     lines.push(`Additional Notes: ${notes}`);

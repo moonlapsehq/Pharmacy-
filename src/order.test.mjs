@@ -60,7 +60,7 @@ test('stableOrderRef avoids duplicate order references on page refresh for uncha
   assert.equal(updated.reused, false);
 });
 
-test('WhatsApp message includes all required fields and NEVER includes public Rx file URLs', () => {
+test('Member WhatsApp message includes member details and NEVER includes public Rx file URLs', () => {
   const totals = calculateTotals([{ ...neb, qty: 2 }, { ...rxItem, qty: 1 }], {
     isMember: true,
     discountConfig: DISCOUNT_CONFIG,
@@ -69,6 +69,7 @@ test('WhatsApp message includes all required fields and NEVER includes public Rx
     orderRef: 'JP-20261213-4821',
     customer: {
       name: 'Sita Gurung',
+      email: 'sita@example.com',
       mobile: '9846012345',
       fulfillment: 'delivery',
       address: 'Birauta Chowk, Pokhara-17',
@@ -79,9 +80,12 @@ test('WhatsApp message includes all required fields and NEVER includes public Rx
     rxSummary: { fileCount: 2, filenames: ['rx1.jpg', 'rx2.pdf'] },
   });
 
+  assert.match(msg, /Customer Type: Member/);
   assert.match(msg, /Order Reference: #JP-20261213-4821/);
   assert.match(msg, /Order Status: Pending Confirmation/);
+  assert.match(msg, /Member Details:/);
   assert.match(msg, /Sita Gurung/);
+  assert.match(msg, /sita@example\.com/);
   assert.match(msg, /9846012345/);
   assert.match(msg, /Birauta Chowk, Pokhara-17/);
   assert.match(msg, /Portable Nebulizer Machine/);
@@ -94,6 +98,37 @@ test('WhatsApp message includes all required fields and NEVER includes public Rx
 
   const url = whatsAppUrl(msg);
   assert.ok(url.startsWith('https://wa.me/9779867887979?text='));
+});
+
+test('Non-Member WhatsApp message includes ONLY products and price (no personal details)', () => {
+  const totals = calculateTotals([{ ...neb, qty: 2 }], {
+    isMember: false,
+    discountConfig: DISCOUNT_CONFIG,
+  });
+  const msg = buildWhatsAppMessage({
+    orderRef: 'JP-20261221-1020',
+    customer: {
+      name: 'Should Not Appear',
+      email: 'hidden@example.com',
+      mobile: '9800000000',
+      address: 'Secret Address',
+    },
+    totals,
+    isMember: false,
+  });
+
+  assert.match(msg, /Customer Type: Non-Member \(Guest\)/);
+  assert.match(msg, /Order Reference: #JP-20261221-1020/);
+  assert.match(msg, /Portable Nebulizer Machine/);
+  assert.match(msg, /x 2 @ Rs\. 700 = Rs\. 1,400/);
+  assert.match(msg, /Total: Rs\. 1,400/);
+  assert.doesNotMatch(msg, /Member Details:/);
+  assert.doesNotMatch(msg, /Customer Details:/);
+  assert.doesNotMatch(msg, /Should Not Appear/);
+  assert.doesNotMatch(msg, /hidden@example\.com/);
+  assert.doesNotMatch(msg, /9800000000/);
+  assert.doesNotMatch(msg, /Secret Address/);
+  assert.doesNotMatch(msg, /Member Discount/);
 });
 
 test('a product rate set in the dashboard wins over the sample config, line by line', () => {

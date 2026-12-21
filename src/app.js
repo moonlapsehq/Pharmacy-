@@ -16,10 +16,21 @@ import {
 } from './order.js';
 import { validateRxFile, formatBytes } from './rx.js';
 import { productCard, productMedia, hasPrice, askPriceUrl, productDetail, productUrl } from './card.js';
+import {
+  getMember,
+  isMemberSessionReady,
+  whenSessionReady,
+  hydrateMemberSession,
+  signupMember,
+  loginMember,
+  logoutMember,
+  updateMemberProfile,
+  changeMemberPassword,
+  resetMemberPassword,
+} from './member.js';
 
 const STORAGE = {
   cart: 'jp_cart_v1',
-  auth: 'jp_auth_v1',
   orders: 'jp_orders_v1',
   rx: 'jp_rx_v1',
   orderRefSession: 'jp_active_order_ref_v1',
@@ -50,16 +61,33 @@ const writeJson = (store, key, val) => {
   }
 };
 
-function getAuth() {
-  return readJson(localStorage, STORAGE.auth, { loggedIn: false, user: null, accounts: [] });
-}
-function setAuth(next) {
-  writeJson(localStorage, STORAGE.auth, next);
-  syncGlobalUI();
-}
 function isMember() {
-  const auth = getAuth();
-  return Boolean(auth.loggedIn && auth.user);
+  return Boolean(getMember());
+}
+
+/** Only allows relative paths on this site (e.g. "/checkout/", "/cart/"). */
+function safeNextUrl(fallback = '/account/') {
+  const next = new URLSearchParams(window.location.search).get('next');
+  if (next && /^\/(?![/\\])[A-Za-z0-9/?=&._-]{0,200}$/.test(next)) return next;
+  return fallback;
+}
+
+function authHrefWithNext(path) {
+  const next = new URLSearchParams(window.location.search).get('next');
+  if (next && /^\/(?![/\\])[A-Za-z0-9/?=&._-]{0,200}$/.test(next)) {
+    return `${path}?next=${encodeURIComponent(next)}`;
+  }
+  return path;
+}
+
+const sessionDayFmt = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kathmandu', day: 'numeric', month: 'short', year: 'numeric' });
+
+function setBtnLoading(btn, loading) {
+  if (!btn) return;
+  btn.disabled = loading;
+  btn.classList.toggle('is-loading', loading);
+  if (loading) btn.setAttribute('aria-busy', 'true');
+  else btn.removeAttribute('aria-busy');
 }
 
 function getCart() {
@@ -302,17 +330,20 @@ function renderDrawer() {
     }
     <div class="summary-total"><span>Total</span><span class="num">${money(totals.total)}</span></div>
     <p style="margin:0;font-size:12px;color:var(--muted);">Initial status: <strong>Pending Confirmation</strong> until verified by Jaimini Pharmacy.</p>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-      <a class="btn btn-line btn-sm" style="width:100%;" href="/cart/">View Cart</a>
-      <a class="btn btn-wa btn-sm" style="width:100%;" href="/checkout/">WhatsApp Checkout</a>
+    <div style="display:grid;gap:8px;">
+      <button type="button" class="btn btn-wa btn-full btn-sm" data-wa-checkout>${ic('i-wa')}<span>WhatsApp Checkout</span></button>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <a class="btn btn-line btn-sm" style="width:100%;" href="/cart/">View Cart</a>
+        <a class="btn btn-line btn-sm" style="width:100%;" href="/checkout/">Review details</a>
+      </div>
     </div>`;
 }
 
 function syncGlobalUI() {
   const items = getCart();
   const count = items.reduce((n, i) => n + i.qty, 0);
-  const memberActive = isMember();
-  const auth = getAuth();
+  const member = getMember();
+  const memberActive = Boolean(member);
 
   document.querySelectorAll('[data-cart-count]').forEach((el) => {
     el.textContent = String(count);
@@ -325,7 +356,8 @@ function syncGlobalUI() {
   });
 
   document.querySelectorAll('[data-auth-link]').forEach((el) => {
-    const text = memberActive ? `${auth.user.name.split(' ')[0]} · ${PCT}` : 'Sign In';
+    const first = member?.name ? member.name.split(' ')[0] : 'Member';
+    const text = memberActive ? `${first} · ${PCT}` : 'Sign In';
     el.href = memberActive ? '/account/' : '/login/';
     el.classList.toggle('icon-btn--member', memberActive);
     // The header shows only the icon; the drawer shows the words too.
@@ -564,24 +596,110 @@ function renderCartPage() {
         }
         <div class="summary-total"><span>Total Payable</span><span class="num">${money(totals.total)}</span></div>
         <p style="font-size:13px;color:var(--muted);margin:10px 0 16px;">Initial status: <strong>Pending Confirmation</strong> until verified by Jaimini Pharmacy.</p>
-        <a class="btn btn-wa btn-full" href="/checkout/">Proceed to WhatsApp Checkout</a>
+        <div style="display:grid;gap:8px;">
+          <button type="button" class="btn btn-wa btn-full" data-wa-checkout>${ic('i-wa')}<span>WhatsApp Checkout</span></button>
+          <a class="btn btn-line btn-full btn-sm" href="/checkout/">Review order &amp; delivery details</a>
+        </div>
       </div>
     </div>
   `;
 }
 
-// --- Checkout Page ---
+// --- Checkout Page & Direct WhatsApp Checkout ---
 let checkoutRxFiles = [];
+
+function recordLocalOrder({ orderRef, member, customer, totals, rxSummary }) {
+  if (!member) return;
+  const orders = readJson(localStorage, STORAGE.orders, []);
+  const record = {
+    orderRef,
+    createdAt: new Date().toISOString(),
+    status: 'Pending Confirmation',
+    customer: {
+      name: customer?.name || member.name,
+      email: customer?.email || member.email,
+      mobile: customer?.mobile || member.phone,
+      fulfillment: customer?.fulfillment || '',
+      address: customer?.address || member.address || '',
+      notes: customer?.notes || '',
+    },
+    subtotal: totals.subtotal,
+    discountAmount: totals.discountAmount,
+    total: totals.total,
+    items: totals.lines.map((l) => ({
+      sku: l.sku,
+      name: l.name,
+      pack: l.pack,
+      qty: l.qty,
+      unitPrice: l.unitPrice,
+      lineTotal: l.finalLineTotal,
+    })),
+    rxAttached: rxSummary ? rxSummary.filenames : [],
+  };
+  const existingIdx = orders.findIndex((o) => o.orderRef === orderRef);
+  if (existingIdx >= 0) orders[existingIdx] = record;
+  else orders.unshift(record);
+  writeJson(localStorage, STORAGE.orders, orders.slice(0, 20));
+}
+
+function openWhatsApp(url) {
+  const w = window.open(url, '_blank', 'noopener');
+  if (!w) window.location.href = url;
+}
+
+async function triggerDirectWhatsAppCheckout(btn) {
+  const items = getCart();
+  if (!items.length) {
+    window.location.href = '/shop/';
+    return;
+  }
+  const send = () => {
+    const member = getMember();
+    const memberActive = Boolean(member);
+    const totals = calculateTotals(items, { isMember: memberActive, discountConfig: DISCOUNT_CONFIG });
+    const fp = cartFingerprint(items, memberActive, 'quick');
+    const existingSession = readJson(sessionStorage, STORAGE.orderRefSession, null);
+    const refObj = stableOrderRef(fp, existingSession);
+    writeJson(sessionStorage, STORAGE.orderRefSession, refObj);
+
+    const customer = memberActive
+      ? { name: member.name, email: member.email, mobile: member.phone, address: member.address || '' }
+      : null;
+    const message = buildWhatsAppMessage({
+      orderRef: refObj.orderRef,
+      customer,
+      totals,
+      isMember: memberActive,
+      rxSummary: null,
+    });
+    recordLocalOrder({ orderRef: refObj.orderRef, member, customer, totals, rxSummary: null });
+    openWhatsApp(whatsAppUrl(message));
+  };
+
+  if (isMemberSessionReady()) {
+    send();
+    return;
+  }
+  setBtnLoading(btn, true);
+  try {
+    await whenSessionReady();
+  } finally {
+    setBtnLoading(btn, false);
+  }
+  send();
+}
 
 function renderCheckoutPage() {
   const root = document.getElementById('checkout-root');
   if (!root) return;
 
   const items = getCart();
-  const auth = getAuth();
-  const memberActive = isMember();
+  const member = getMember();
+  const memberActive = Boolean(member);
+  const mode = memberActive ? 'member' : 'guest';
 
   if (!items.length) {
+    delete root.dataset.mode;
     root.innerHTML = `<div class="policy-card" style="text-align:center;padding:36px 20px;">
       <h2 style="margin-top:0;">No Items Selected for Checkout</h2>
       <p style="color:var(--muted);margin-bottom:18px;">Add products to your cart first, or submit a prescription inquiry directly.</p>
@@ -593,117 +711,168 @@ function renderCheckoutPage() {
     return;
   }
 
-  if (!root.dataset.mounted) {
-    root.dataset.mounted = '1';
-    root.innerHTML = `
-      <div class="checkout-grid">
-        <form id="checkout-form" class="rx-box form-grid" novalidate>
-          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
-            <h2 style="margin:0;font-size:20px;">1. Customer &amp; Delivery Details</h2>
-            <span class="badge badge-otc mono" id="co-ref-badge"></span>
-          </div>
+  if (root.dataset.mode !== mode) {
+    root.dataset.mode = mode;
 
-          <div class="alert ${memberActive ? 'alert-ok' : 'alert-info'}" id="co-member-banner" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
-            <span id="co-member-text"></span>
-            ${memberActive ? '' : '<a class="btn btn-line btn-sm" href="/login/">Sign In</a>'}
-          </div>
-
-          <div class="form-row-2">
-            <div class="field">
-              <label for="co-name">Full Name *</label>
-              <input id="co-name" name="name" required autocomplete="name" placeholder="e.g. Sita Gurung" value="${esc(auth.user?.name || '')}">
+    if (!memberActive) {
+      root.innerHTML = `
+        <div class="checkout-grid">
+          <div style="display:grid;gap:16px;">
+            <div class="alert alert-info" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
+              <div>
+                <strong>Guest Checkout (Products &amp; Price Only)</strong><br>
+                Sign in or create a free member account to get ${PCT} off eligible items and include your saved details automatically.
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                <a class="btn btn-primary btn-sm" href="/login/?next=/checkout/">Sign In</a>
+                <a class="btn btn-line btn-sm" href="/register/?next=/checkout/">Register Free</a>
+              </div>
             </div>
-            <div class="field">
-              <label for="co-mobile">Mobile Number *</label>
-              <input id="co-mobile" name="mobile" type="tel" required autocomplete="tel" placeholder="98XXXXXXXX" value="${esc(auth.user?.mobile || '')}">
-            </div>
-          </div>
-
-          <div class="field">
-            <span style="font-size:13.5px;font-weight:600;">Fulfillment Method *</span>
-            <div style="display:flex;flex-wrap:wrap;gap:16px;">
-              <label class="check-label"><input type="radio" name="fulfillment" value="delivery" checked> Home / Clinic Delivery</label>
-              <label class="check-label"><input type="radio" name="fulfillment" value="pickup"> Store Pickup (Birauta, Pokhara-17)</label>
+            <div class="policy-card">
+              <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;">
+                <h2 style="margin:0;font-size:20px;">Your Selected Items</h2>
+                <span class="badge badge-otc mono" id="co-ref-badge"></span>
+              </div>
+              <div id="co-guest-items"></div>
             </div>
           </div>
 
-          <div class="field" id="co-address-wrap">
-            <label for="co-address">Delivery Address *</label>
-            <input id="co-address" name="address" autocomplete="street-address" placeholder="Ward, tole, landmark" value="${esc(auth.user?.address || '')}">
-          </div>
-
-          <div class="field">
-            <label for="co-notes">Additional Notes (optional)</label>
-            <textarea id="co-notes" name="notes" rows="2" placeholder="Preferred delivery time, patient age/notes, or brand inquiries"></textarea>
-          </div>
-
-          <div style="border-top:1px solid var(--line);padding-top:14px;">
-            <h3 style="margin:0 0 6px;font-size:15.5px;">2. Attach Prescription (Optional unless Rx item is in cart)</h3>
-            <p style="margin:0 0 10px;font-size:13px;color:var(--muted);">JPG, JPEG, PNG, or PDF up to 10 MB per file. Stored privately — never sent as a public link in WhatsApp.</p>
-            <label class="rx-dropzone" for="co-rx-input" style="padding:14px;">
-              <strong>Tap to select or capture prescription file(s)</strong>
-              <span style="display:block;font-size:12.5px;color:var(--muted);margin-top:4px;">Files remain private for pharmacist review in Admin Dashboard</span>
-            </label>
-            <input id="co-rx-input" type="file" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf" multiple class="sr-only">
-            <div id="co-rx-error" class="alert alert-err" hidden style="margin-top:10px;"></div>
-            <ul id="co-rx-list" class="rx-file-list"></ul>
-          </div>
-
-          <div id="co-form-err" class="alert alert-err" hidden></div>
-        </form>
-
-        <div class="summary-box summary-box--sticky" style="display:grid;gap:14px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <h2 style="margin:0;font-size:20px;">3. Order Summary</h2>
-            <span class="badge badge-rx">Pending Confirmation</span>
-          </div>
-          <div id="co-totals"></div>
-
-          <div class="wa-card">
-            <div class="wa-card-head">
-              <strong style="font-size:13px;">WhatsApp Order (+${SITE.whatsapp})</strong>
-              <button type="button" class="btn btn-white btn-sm" id="co-new-ref-btn" style="min-height:44px;padding:0 12px;font-size:13px;">New Ref</button>
+          <div class="summary-box summary-box--sticky" style="display:grid;gap:14px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <h2 style="margin:0;font-size:20px;">Order Summary</h2>
+              <span class="badge badge-rx">Pending Confirmation</span>
             </div>
-            <div class="wa-card-body">
-              <pre id="co-wa-preview" class="wa-bubble" style="margin:0;"></pre>
+            <div id="co-totals"></div>
+            <div class="wa-card">
+              <div class="wa-card-head">
+                <strong style="font-size:13px;">WhatsApp Order (+${SITE.whatsapp})</strong>
+                <button type="button" class="btn btn-white btn-sm" id="co-new-ref-btn" style="min-height:44px;padding:0 12px;font-size:13px;">New Ref</button>
+              </div>
+              <div class="wa-card-body">
+                <pre id="co-wa-preview" class="wa-bubble" style="margin:0;"></pre>
+              </div>
             </div>
+            <button type="button" class="btn btn-wa btn-full" id="co-submit-wa">${ic('i-wa')}<span>Send Order via WhatsApp</span></button>
+            <p style="margin:0;font-size:12.5px;color:var(--muted);">No form required. WhatsApp opens with only your products and price.</p>
+            <div id="co-submit-status" class="alert alert-ok" hidden></div>
           </div>
-
-          <button type="button" class="btn btn-wa btn-full" id="co-submit-wa">${ic('i-wa')}<span>Send Order via WhatsApp</span></button>
-          <p style="margin:0;font-size:12.5px;color:var(--muted);">WhatsApp opens with this pre-filled message. You manually review and tap <strong>Send</strong>.</p>
-          <div id="co-submit-status" class="alert alert-ok" hidden></div>
         </div>
-      </div>
-    `;
+      `;
+    } else {
+      root.innerHTML = `
+        <div class="checkout-grid">
+          <form id="checkout-form" class="rx-box form-grid" novalidate>
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+              <h2 style="margin:0;font-size:20px;">1. Member &amp; Delivery Details</h2>
+              <span class="badge badge-otc mono" id="co-ref-badge"></span>
+            </div>
 
-    const form = document.getElementById('checkout-form');
-    const rxInput = document.getElementById('co-rx-input');
-    const addrWrap = document.getElementById('co-address-wrap');
+            <div class="alert alert-ok" id="co-member-banner" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+              <span id="co-member-text"></span>
+            </div>
 
-    form.addEventListener('input', refreshCheckoutSummary);
-    form.addEventListener('change', () => {
-      const f = form.querySelector('input[name="fulfillment"]:checked')?.value || 'delivery';
-      addrWrap.style.display = f === 'pickup' ? 'none' : 'grid';
-      refreshCheckoutSummary();
-    });
+            <div class="form-row-2">
+              <div class="field">
+                <label for="co-name">Full Name *</label>
+                <input id="co-name" name="name" required autocomplete="name" value="${esc(member.name || '')}">
+              </div>
+              <div class="field">
+                <label for="co-mobile">Mobile Number *</label>
+                <input id="co-mobile" name="mobile" type="tel" required autocomplete="tel" value="${esc(member.phone || '')}">
+              </div>
+            </div>
 
-    rxInput.addEventListener('change', () => {
-      const errBox = document.getElementById('co-rx-error');
-      errBox.hidden = true;
-      const errors = [];
-      for (const file of rxInput.files) {
-        const res = validateRxFile(file);
-        if (res.ok) checkoutRxFiles.push(res);
-        else errors.push(res.error);
-      }
-      if (errors.length) {
-        errBox.textContent = errors.join(' ');
-        errBox.hidden = false;
-      }
-      rxInput.value = '';
-      renderCheckoutRxList();
-      refreshCheckoutSummary();
-    });
+            <div class="field">
+              <label for="co-email">Email Address</label>
+              <input id="co-email" name="email" type="email" autocomplete="email" value="${esc(member.email || '')}">
+            </div>
+
+            <div class="field">
+              <span style="font-size:13.5px;font-weight:600;">Fulfillment Method</span>
+              <div style="display:flex;flex-wrap:wrap;gap:16px;">
+                <label class="check-label"><input type="radio" name="fulfillment" value="delivery" checked> Home / Clinic Delivery</label>
+                <label class="check-label"><input type="radio" name="fulfillment" value="pickup"> Store Pickup (Birauta, Pokhara-17)</label>
+              </div>
+            </div>
+
+            <div class="field" id="co-address-wrap">
+              <label for="co-address">Delivery Address (optional)</label>
+              <input id="co-address" name="address" autocomplete="street-address" placeholder="Ward, tole, landmark" value="${esc(member.address || '')}">
+            </div>
+
+            <div class="field">
+              <label for="co-notes">Additional Notes (optional)</label>
+              <textarea id="co-notes" name="notes" rows="2" placeholder="Preferred delivery time, patient age/notes, or brand inquiries"></textarea>
+            </div>
+
+            <div style="border-top:1px solid var(--line);padding-top:14px;">
+              <h3 style="margin:0 0 6px;font-size:15.5px;">2. Attach Prescription (Optional unless Rx item is in cart)</h3>
+              <p style="margin:0 0 10px;font-size:13px;color:var(--muted);">JPG, JPEG, PNG, or PDF up to 10 MB per file. Stored privately — never sent as a public link in WhatsApp.</p>
+              <label class="rx-dropzone" for="co-rx-input" style="padding:14px;">
+                <strong>Tap to select or capture prescription file(s)</strong>
+                <span style="display:block;font-size:12.5px;color:var(--muted);margin-top:4px;">Files remain private for pharmacist review in Admin Dashboard</span>
+              </label>
+              <input id="co-rx-input" type="file" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf" multiple class="sr-only">
+              <div id="co-rx-error" class="alert alert-err" hidden style="margin-top:10px;"></div>
+              <ul id="co-rx-list" class="rx-file-list"></ul>
+            </div>
+
+            <div id="co-form-err" class="alert alert-err" hidden></div>
+          </form>
+
+          <div class="summary-box summary-box--sticky" style="display:grid;gap:14px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <h2 style="margin:0;font-size:20px;">3. Order Summary</h2>
+              <span class="badge badge-rx">Pending Confirmation</span>
+            </div>
+            <div id="co-totals"></div>
+
+            <div class="wa-card">
+              <div class="wa-card-head">
+                <strong style="font-size:13px;">WhatsApp Order (+${SITE.whatsapp})</strong>
+                <button type="button" class="btn btn-white btn-sm" id="co-new-ref-btn" style="min-height:44px;padding:0 12px;font-size:13px;">New Ref</button>
+              </div>
+              <div class="wa-card-body">
+                <pre id="co-wa-preview" class="wa-bubble" style="margin:0;"></pre>
+              </div>
+            </div>
+
+            <button type="button" class="btn btn-wa btn-full" id="co-submit-wa">${ic('i-wa')}<span>Send Order via WhatsApp</span></button>
+            <p style="margin:0;font-size:12.5px;color:var(--muted);">WhatsApp opens with this pre-filled message. You manually review and tap <strong>Send</strong>.</p>
+            <div id="co-submit-status" class="alert alert-ok" hidden></div>
+          </div>
+        </div>
+      `;
+
+      const form = document.getElementById('checkout-form');
+      const rxInput = document.getElementById('co-rx-input');
+      const addrWrap = document.getElementById('co-address-wrap');
+
+      form.addEventListener('input', refreshCheckoutSummary);
+      form.addEventListener('change', () => {
+        const f = form.querySelector('input[name="fulfillment"]:checked')?.value || 'delivery';
+        addrWrap.style.display = f === 'pickup' ? 'none' : 'grid';
+        refreshCheckoutSummary();
+      });
+
+      rxInput.addEventListener('change', () => {
+        const errBox = document.getElementById('co-rx-error');
+        errBox.hidden = true;
+        const errors = [];
+        for (const file of rxInput.files) {
+          const res = validateRxFile(file);
+          if (res.ok) checkoutRxFiles.push(res);
+          else errors.push(res.error);
+        }
+        if (errors.length) {
+          errBox.textContent = errors.join(' ');
+          errBox.hidden = false;
+        }
+        rxInput.value = '';
+        renderCheckoutRxList();
+        refreshCheckoutSummary();
+      });
+    }
 
     document.getElementById('co-new-ref-btn')?.addEventListener('click', () => {
       sessionStorage.removeItem(STORAGE.orderRefSession);
@@ -740,25 +909,30 @@ function renderCheckoutRxList() {
 
 function getCheckoutPayload() {
   const items = getCart();
-  const memberActive = isMember();
+  const member = getMember();
+  const memberActive = Boolean(member);
   const totals = calculateTotals(items, { isMember: memberActive, discountConfig: DISCOUNT_CONFIG });
   const form = document.getElementById('checkout-form');
-  const fulfillment = form?.querySelector('input[name="fulfillment"]:checked')?.value || 'delivery';
-  const customer = {
-    name: form?.querySelector('#co-name')?.value || '',
-    mobile: form?.querySelector('#co-mobile')?.value || '',
-    fulfillment,
-    address: form?.querySelector('#co-address')?.value || '',
-    notes: form?.querySelector('#co-notes')?.value || '',
-  };
+  const fulfillment = memberActive ? form?.querySelector('input[name="fulfillment"]:checked')?.value || 'delivery' : 'quick';
+  const customer = memberActive
+    ? {
+        name: form?.querySelector('#co-name')?.value || member.name || '',
+        email: form?.querySelector('#co-email')?.value || member.email || '',
+        mobile: form?.querySelector('#co-mobile')?.value || member.phone || '',
+        fulfillment,
+        address: form?.querySelector('#co-address')?.value || member.address || '',
+        notes: form?.querySelector('#co-notes')?.value || '',
+      }
+    : null;
   const fp = cartFingerprint(items, memberActive, fulfillment);
   const existingSession = readJson(sessionStorage, STORAGE.orderRefSession, null);
   const refObj = stableOrderRef(fp, existingSession);
   writeJson(sessionStorage, STORAGE.orderRefSession, refObj);
 
-  const rxSummary = checkoutRxFiles.length
-    ? { fileCount: checkoutRxFiles.length, filenames: checkoutRxFiles.map((f) => f.cleanName) }
-    : null;
+  const rxSummary =
+    memberActive && checkoutRxFiles.length
+      ? { fileCount: checkoutRxFiles.length, filenames: checkoutRxFiles.map((f) => f.cleanName) }
+      : null;
   const message = buildWhatsAppMessage({
     orderRef: refObj.orderRef,
     customer,
@@ -767,7 +941,7 @@ function getCheckoutPayload() {
     rxSummary,
   });
 
-  return { items, memberActive, totals, customer, orderRef: refObj.orderRef, message, rxSummary };
+  return { items, member, memberActive, totals, customer, orderRef: refObj.orderRef, message, rxSummary };
 }
 
 function refreshCheckoutSummary() {
@@ -776,28 +950,39 @@ function refreshCheckoutSummary() {
   const refBadge = document.getElementById('co-ref-badge');
   const memberBanner = document.getElementById('co-member-banner');
   const memberText = document.getElementById('co-member-text');
+  const guestItemsBox = document.getElementById('co-guest-items');
   if (!totalsBox || !preview) return;
 
   const { memberActive, totals, orderRef, message } = getCheckoutPayload();
   if (refBadge) refBadge.textContent = `Ref: #${orderRef}`;
-  if (memberBanner && memberText) {
-    memberBanner.className = `alert ${memberActive ? 'alert-ok' : 'alert-info'}`;
-    memberText.innerHTML = memberActive
-      ? `<strong>Member Discount (${PCT}) Active</strong> on eligible products.`
-      : `<strong>Guest Checkout:</strong> Standard pricing applied. Sign in for ${PCT} off eligible items.`;
+  if (memberBanner && memberText && memberActive) {
+    memberBanner.className = 'alert alert-ok';
+    memberText.innerHTML = `<strong>Member Discount (${PCT}) Active</strong> on eligible products. Your member details are included automatically.`;
+  }
+  if (guestItemsBox) {
+    guestItemsBox.innerHTML = `<ul style="list-style:none;margin:0;padding:0;display:grid;gap:10px;">
+      ${totals.lines
+        .map(
+          (l) => `<li style="display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--ice);padding-bottom:10px;font-size:14px;">
+            <span><strong>${esc(l.name)}</strong> <span style="color:var(--muted);">(${esc(l.pack)}) × ${l.qty}</span></span>
+            <strong class="num">${money(l.lineTotal)}</strong>
+          </li>`
+        )
+        .join('')}
+    </ul>`;
   }
 
   totalsBox.innerHTML = `
     <div class="summary-line"><span>Subtotal</span><span class="num">${money(totals.subtotal)}</span></div>
     ${
-      totals.discountAmount > 0
+      memberActive && totals.discountAmount > 0
         ? `<div class="summary-line" style="color:var(--wa);"><span>Member Discount${totals.discountRate ? ` (${pctLabel(totals.discountRate)})` : ''}</span><strong class="num">-${money(totals.discountAmount)}</strong></div>`
         : ''
     }
-    <div class="summary-total"><span>Final Total</span><span class="num">${money(totals.total)}</span></div>
+    <div class="summary-total"><span>${memberActive ? 'Final Total' : 'Total'}</span><span class="num">${money(totals.total)}</span></div>
     ${
       totals.hasRxItems
-        ? `<div class="alert alert-warn" style="margin-top:8px;font-size:13px;">Your order includes a prescription-only item. Please attach a clear doctor's prescription above.</div>`
+        ? `<div class="alert alert-warn" style="margin-top:8px;font-size:13px;">Your order includes a prescription-only item. Please provide a valid doctor's prescription for verification.</div>`
         : ''
     }
   `;
@@ -807,53 +992,27 @@ function refreshCheckoutSummary() {
 function handleCheckoutSubmit() {
   const errBox = document.getElementById('co-form-err');
   const statusBox = document.getElementById('co-submit-status');
-  errBox.hidden = true;
+  if (errBox) errBox.hidden = true;
 
-  const { totals, customer, orderRef, message, rxSummary } = getCheckoutPayload();
-  if (!customer.name.trim()) {
-    errBox.textContent = 'Please enter your Full Name.';
-    errBox.hidden = false;
-    document.getElementById('co-name')?.focus();
-    return;
-  }
-  if (!customer.mobile.trim() || customer.mobile.replace(/\D/g, '').length < 7) {
-    errBox.textContent = 'Please enter a valid Mobile Number.';
-    errBox.hidden = false;
-    document.getElementById('co-mobile')?.focus();
-    return;
-  }
-  if (customer.fulfillment === 'delivery' && !customer.address.trim()) {
-    errBox.textContent = 'Please enter your Delivery Address or select Store Pickup.';
-    errBox.hidden = false;
-    document.getElementById('co-address')?.focus();
-    return;
+  const { member, memberActive, totals, customer, orderRef, message, rxSummary } = getCheckoutPayload();
+  if (memberActive && errBox) {
+    if (!customer.name.trim()) {
+      errBox.textContent = 'Please enter your Full Name.';
+      errBox.hidden = false;
+      document.getElementById('co-name')?.focus();
+      return;
+    }
+    if (!customer.mobile.trim() || customer.mobile.replace(/\D/g, '').length < 7) {
+      errBox.textContent = 'Please enter a valid Mobile Number.';
+      errBox.hidden = false;
+      document.getElementById('co-mobile')?.focus();
+      return;
+    }
   }
 
-  const orders = readJson(localStorage, STORAGE.orders, []);
-  const record = {
-    orderRef,
-    createdAt: new Date().toISOString(),
-    status: 'Pending Confirmation',
-    customer,
-    subtotal: totals.subtotal,
-    discountAmount: totals.discountAmount,
-    total: totals.total,
-    items: totals.lines.map((l) => ({
-      sku: l.sku,
-      name: l.name,
-      pack: l.pack,
-      qty: l.qty,
-      unitPrice: l.unitPrice,
-      lineTotal: l.finalLineTotal,
-    })),
-    rxAttached: rxSummary ? rxSummary.filenames : [],
-  };
-  const existingIdx = orders.findIndex((o) => o.orderRef === orderRef);
-  if (existingIdx >= 0) orders[existingIdx] = record;
-  else orders.unshift(record);
-  writeJson(localStorage, STORAGE.orders, orders.slice(0, 20));
+  recordLocalOrder({ orderRef, member, customer, totals, rxSummary });
 
-  if (rxSummary) {
+  if (memberActive && rxSummary) {
     const rxLogs = readJson(localStorage, STORAGE.rx, []);
     if (!rxLogs.some((r) => r.orderRef === orderRef)) {
       rxLogs.unshift({
@@ -870,11 +1029,13 @@ function handleCheckoutSubmit() {
   }
 
   const url = whatsAppUrl(message);
-  statusBox.innerHTML = `Order <strong>#${esc(orderRef)}</strong> saved with status <strong>Pending Confirmation</strong>. <a href="${esc(
-    url
-  )}" target="_blank" rel="noopener" style="font-weight:700;color:var(--wa);">Open WhatsApp again →</a>`;
-  statusBox.hidden = false;
-  window.open(url, '_blank', 'noopener');
+  if (statusBox) {
+    statusBox.innerHTML = `Order <strong>#${esc(orderRef)}</strong> ready with status <strong>Pending Confirmation</strong>. <a href="${esc(
+      url
+    )}" target="_blank" rel="noopener" style="font-weight:700;color:var(--wa);">Open WhatsApp again →</a>`;
+    statusBox.hidden = false;
+  }
+  openWhatsApp(url);
 }
 
 // --- Auth & Account Pages ---
@@ -883,7 +1044,43 @@ function renderAuthPages() {
   if (loginForm && !loginForm.dataset.bound) {
     loginForm.dataset.bound = '1';
     const err = document.getElementById('login-msg');
-    loginForm.addEventListener('submit', (e) => {
+    const regLink = document.querySelector('a[href="/register/"]');
+    if (regLink) regLink.href = authHrefWithNext('/register/');
+
+    const resetToken = new URLSearchParams(window.location.search).get('reset');
+    const resetPanel = document.getElementById('reset-token-panel');
+    const resetForm = document.getElementById('reset-token-form');
+    const resetMsg = document.getElementById('reset-msg');
+    if (resetToken && resetPanel && resetForm) {
+      resetPanel.hidden = false;
+      loginForm.hidden = true;
+      resetForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const pw = document.getElementById('reset-new-pw').value;
+        const pw2 = document.getElementById('reset-new-pw2').value;
+        if (pw.length < 8 || pw !== pw2) {
+          resetMsg.className = 'alert alert-err';
+          resetMsg.textContent = 'Passwords must match and be at least 8 characters.';
+          resetMsg.hidden = false;
+          return;
+        }
+        const btn = resetForm.querySelector('[type="submit"]');
+        setBtnLoading(btn, true);
+        resetMsg.hidden = true;
+        const res = await resetMemberPassword({ token: resetToken, newPassword: pw });
+        setBtnLoading(btn, false);
+        if (!res.ok) {
+          resetMsg.className = 'alert alert-err';
+          resetMsg.textContent = res.error;
+          resetMsg.hidden = false;
+          return;
+        }
+        syncGlobalUI();
+        window.location.href = '/account/';
+      });
+    }
+
+    loginForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const id = loginForm.querySelector('#login-id').value.trim();
       const pw = loginForm.querySelector('#login-pw').value;
@@ -893,16 +1090,19 @@ function renderAuthPages() {
         err.hidden = false;
         return;
       }
-      const auth = getAuth();
-      const matched = auth.accounts?.find((a) => a.mobile === id || a.email === id);
-      const user = matched || {
-        name: 'Member Customer',
-        mobile: id,
-        email: id.includes('@') ? id : '',
-        address: 'Pokhara-17, Birauta',
-      };
-      setAuth({ ...auth, loggedIn: true, user });
-      window.location.href = '/account/';
+      const btn = loginForm.querySelector('[type="submit"]');
+      setBtnLoading(btn, true);
+      err.hidden = true;
+      const res = await loginMember({ identifier: id, password: pw });
+      setBtnLoading(btn, false);
+      if (!res.ok) {
+        err.className = 'alert alert-err';
+        err.textContent = res.error;
+        err.hidden = false;
+        return;
+      }
+      syncGlobalUI();
+      window.location.href = safeNextUrl('/account/');
     });
 
     const forgotBtn = document.getElementById('forgot-btn');
@@ -910,41 +1110,6 @@ function renderAuthPages() {
     forgotBtn?.addEventListener('click', () => {
       forgotPanel.hidden = !forgotPanel.hidden;
       forgotBtn.setAttribute('aria-expanded', String(!forgotPanel.hidden));
-      if (!forgotPanel.hidden) document.getElementById('reset-id').focus();
-    });
-    // Backend hook: send the code in requestReset, check it and save the password in confirmReset.
-    const resetReq = document.getElementById('reset-request-form');
-    const resetConf = document.getElementById('reset-confirm-form');
-    const resetMsg = document.getElementById('reset-msg');
-    const showReset = (kind, text) => {
-      resetMsg.className = `alert ${kind}`;
-      resetMsg.textContent = text;
-      resetMsg.hidden = false;
-    };
-    const requestReset = () => {
-      const id = document.getElementById('reset-id').value.trim();
-      if (!id) return showReset('alert-err', 'Enter your registered mobile number or email.');
-      resetReq.hidden = true;
-      resetConf.hidden = false;
-      document.getElementById('reset-sent-to').textContent = `We sent a 6-digit code to ${id}.`;
-      resetMsg.hidden = true;
-      document.getElementById('reset-code').focus();
-    };
-    resetReq?.addEventListener('submit', (e) => {
-      e.preventDefault();
-      requestReset();
-    });
-    document.getElementById('reset-resend')?.addEventListener('click', requestReset);
-    resetConf?.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const code = document.getElementById('reset-code').value.trim();
-      const pw = document.getElementById('reset-pw').value;
-      if (!/^[0-9]{6}$/.test(code)) return showReset('alert-err', 'Enter the 6-digit code.');
-      if (pw.length < 6 || pw !== document.getElementById('reset-pw2').value)
-        return showReset('alert-err', 'Passwords must match and be at least 6 characters.');
-      resetConf.hidden = true;
-      showReset('alert-ok', 'Your password is changed. Sign in with your new password.');
-      document.getElementById('login-pw').focus();
     });
   }
 
@@ -952,11 +1117,14 @@ function renderAuthPages() {
   if (regForm && !regForm.dataset.bound) {
     regForm.dataset.bound = '1';
     const msg = document.getElementById('reg-msg');
-    regForm.addEventListener('submit', (e) => {
+    const loginLink = regForm.querySelector('a[href="/login/"]');
+    if (loginLink) loginLink.href = authHrefWithNext('/login/');
+
+    regForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const name = regForm.querySelector('#reg-name').value.trim();
       const mobile = regForm.querySelector('#reg-mobile').value.trim();
-      const email = regForm.querySelector('#reg-email').value.trim();
+      const email = regForm.querySelector('#reg-email').value.trim().toLowerCase();
       const pw = regForm.querySelector('#reg-pw').value;
       const pw2 = regForm.querySelector('#reg-pw2').value;
       if (!document.getElementById('reg-terms').checked) {
@@ -965,24 +1133,46 @@ function renderAuthPages() {
         msg.hidden = false;
         return;
       }
-      if (!name || mobile.length < 7 || pw.length < 6 || pw !== pw2) {
+      if (!name || mobile.replace(/\D/g, '').length < 7 || !email || !email.includes('@')) {
         msg.className = 'alert alert-err';
-        msg.textContent = 'Please check Full Name, valid Mobile Number, and matching passwords (min 6 characters).';
+        msg.textContent = 'Please enter your Full Name, valid Mobile Number, and Email Address.';
         msg.hidden = false;
         return;
       }
-      const auth = getAuth();
-      const user = { name, mobile, email, address: 'Pokhara-17, Birauta' };
-      const accounts = [...(auth.accounts || []).filter((a) => a.mobile !== mobile), user];
-      setAuth({ loggedIn: true, user, accounts });
-      window.location.href = '/account/';
+      if (pw.length < 8 || pw !== pw2) {
+        msg.className = 'alert alert-err';
+        msg.textContent = 'Passwords must match and be at least 8 characters.';
+        msg.hidden = false;
+        return;
+      }
+      const btn = regForm.querySelector('[type="submit"]');
+      setBtnLoading(btn, true);
+      msg.hidden = true;
+      const res = await signupMember({ name, email, phone: mobile, password: pw });
+      setBtnLoading(btn, false);
+      if (!res.ok) {
+        msg.className = 'alert alert-err';
+        msg.textContent = res.error;
+        msg.hidden = false;
+        return;
+      }
+      syncGlobalUI();
+      window.location.href = safeNextUrl('/account/');
     });
   }
 
   const accRoot = document.getElementById('account-root');
   if (accRoot) {
-    const auth = getAuth();
-    if (!auth.loggedIn || !auth.user) {
+    const member = getMember();
+    if (!member && !isMemberSessionReady()) {
+      return; // Keep skeleton while checking the 30-day session cookie.
+    }
+    const accKey = member ? `${member.id}|${member.name}|${member.phone}|${member.email}|${member.address || ''}` : 'guest';
+    if (accRoot.dataset.rendered === accKey) {
+      return; // Don't wipe form inputs or status alerts when background session check matches.
+    }
+    accRoot.dataset.rendered = accKey;
+    if (!member) {
       accRoot.innerHTML = `<div class="policy-card" style="max-width:620px;margin-inline:auto;text-align:center;">
         <h2 style="margin-top:0;">You are currently browsing as a Guest</h2>
         <p style="color:var(--muted);margin-bottom:18px;">Sign in or create a free account to see your profile, order history and ${PCT} Member Discount.</p>
@@ -996,40 +1186,45 @@ function renderAuthPages() {
 
     const orders = readJson(localStorage, STORAGE.orders, []);
     const rxList = readJson(localStorage, STORAGE.rx, []);
+    const sessionLine = member.sessionExpiresAt
+      ? `Signed in until ${sessionDayFmt.format(new Date(member.sessionExpiresAt))} (renews automatically on visits)`
+      : '30-day rolling session active';
+
     accRoot.innerHTML = `
       <div class="checkout-grid">
         <div style="display:grid;gap:20px;">
           <div class="policy-card">
             <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;">
               <div>
-                <span class="badge badge-offer">Member Account · Proposed ${PCT} Off Active</span>
-                <h2 style="margin:6px 0 0;">Welcome, ${esc(auth.user.name)}</h2>
+                <span class="badge badge-offer">Member Account · ${PCT} Off Eligible Items</span>
+                <h2 style="margin:6px 0 0;">Welcome, ${esc(member.name)}</h2>
+                <p style="margin:4px 0 0;font-size:13px;color:var(--muted);">${esc(sessionLine)}</p>
               </div>
               <button type="button" class="btn btn-line btn-sm" id="acc-logout-btn">Log Out</button>
             </div>
-            <form id="acc-profile-form" class="form-grid">
+            <form id="acc-profile-form" class="form-grid" novalidate data-async-form>
               <div class="form-row-2">
-                <div class="field"><label for="acc-name">Full Name</label><input id="acc-name" value="${esc(auth.user.name)}"></div>
-                <div class="field"><label for="acc-mobile">Mobile Number</label><input id="acc-mobile" value="${esc(auth.user.mobile)}"></div>
+                <div class="field"><label for="acc-name">Full Name *</label><input id="acc-name" required value="${esc(member.name)}"></div>
+                <div class="field"><label for="acc-mobile">Mobile Number *</label><input id="acc-mobile" type="tel" required value="${esc(member.phone)}"></div>
               </div>
               <div class="form-row-2">
-                <div class="field"><label for="acc-email">Email (Optional)</label><input id="acc-email" value="${esc(auth.user.email || '')}"></div>
-                <div class="field"><label for="acc-addr">Default Delivery Address</label><input id="acc-addr" value="${esc(auth.user.address || '')}"></div>
+                <div class="field"><label for="acc-email">Email Address *</label><input id="acc-email" type="email" required value="${esc(member.email || '')}"></div>
+                <div class="field"><label for="acc-addr">Default Delivery Address</label><input id="acc-addr" value="${esc(member.address || '')}" placeholder="Ward, tole, landmark"></div>
               </div>
+              <div id="acc-profile-msg" role="status" hidden></div>
               <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;">
                 <button type="submit" class="btn btn-primary btn-sm">Save Profile</button>
-                <span id="acc-saved" style="font-size:13px;color:var(--wa);font-weight:600;" hidden>Profile saved.</span>
               </div>
             </form>
           </div>
 
           <div class="policy-card">
             <h2 style="margin-top:0;">Change Password</h2>
-            <form id="acc-pw-form" class="form-grid" novalidate>
+            <form id="acc-pw-form" class="form-grid" novalidate data-async-form>
               <div class="field"><label for="acc-pw-old">Current Password</label><input id="acc-pw-old" type="password" required autocomplete="current-password"></div>
               <div class="form-row-2">
-                <div class="field"><label for="acc-pw-new">New Password</label><input id="acc-pw-new" type="password" required minlength="6" autocomplete="new-password" placeholder="Min 6 characters"></div>
-                <div class="field"><label for="acc-pw-new2">Confirm New Password</label><input id="acc-pw-new2" type="password" required minlength="6" autocomplete="new-password"></div>
+                <div class="field"><label for="acc-pw-new">New Password</label><input id="acc-pw-new" type="password" required minlength="8" autocomplete="new-password" placeholder="Min 8 characters"></div>
+                <div class="field"><label for="acc-pw-new2">Confirm New Password</label><input id="acc-pw-new2" type="password" required minlength="8" autocomplete="new-password"></div>
               </div>
               <div id="acc-pw-msg" role="status" hidden></div>
               <div><button type="submit" class="btn btn-primary btn-sm">Update Password</button></div>
@@ -1089,35 +1284,55 @@ function renderAuthPages() {
       </div>
     `;
 
-    document.getElementById('acc-logout-btn')?.addEventListener('click', () => {
-      setAuth({ ...getAuth(), loggedIn: false });
+    document.getElementById('acc-logout-btn')?.addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      setBtnLoading(btn, true);
+      await logoutMember();
+      setBtnLoading(btn, false);
+      syncGlobalUI();
     });
 
-    document.getElementById('acc-profile-form')?.addEventListener('submit', (e) => {
+    document.getElementById('acc-profile-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const updated = {
-        ...auth.user,
-        name: document.getElementById('acc-name').value.trim() || auth.user.name,
-        mobile: document.getElementById('acc-mobile').value.trim() || auth.user.mobile,
-        email: document.getElementById('acc-email').value.trim(),
-        address: document.getElementById('acc-addr').value.trim(),
-      };
-      setAuth({ ...auth, user: updated });
-      const saved = document.getElementById('acc-saved');
-      if (saved) saved.hidden = false;
+      const form = e.currentTarget;
+      const box = document.getElementById('acc-profile-msg');
+      const btn = form.querySelector('[type="submit"]');
+      const name = document.getElementById('acc-name').value.trim();
+      const phone = document.getElementById('acc-mobile').value.trim();
+      const email = document.getElementById('acc-email').value.trim().toLowerCase();
+      const address = document.getElementById('acc-addr').value.trim();
+      setBtnLoading(btn, true);
+      box.hidden = true;
+      const res = await updateMemberProfile({ name, email, phone, address });
+      setBtnLoading(btn, false);
+      box.className = `alert ${res.ok ? 'alert-ok' : 'alert-err'}`;
+      box.textContent = res.ok ? 'Profile saved.' : res.error;
+      box.hidden = false;
+      if (res.ok) syncGlobalUI();
     });
 
-    // Backend hook: check the current password and save the new one here.
-    document.getElementById('acc-pw-form')?.addEventListener('submit', (e) => {
+    document.getElementById('acc-pw-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
+      const form = e.currentTarget;
       const box = document.getElementById('acc-pw-msg');
+      const btn = form.querySelector('[type="submit"]');
       const oldPw = document.getElementById('acc-pw-old').value;
       const pw = document.getElementById('acc-pw-new').value;
-      const ok = oldPw && pw.length >= 6 && pw === document.getElementById('acc-pw-new2').value;
-      box.className = `alert ${ok ? 'alert-ok' : 'alert-err'}`;
-      box.textContent = ok ? 'Password updated.' : 'Enter your current password, and a new one of at least 6 characters typed twice.';
+      const pw2 = document.getElementById('acc-pw-new2').value;
+      if (!oldPw || pw.length < 8 || pw !== pw2) {
+        box.className = 'alert alert-err';
+        box.textContent = 'Enter your current password, and a new one of at least 8 characters typed twice.';
+        box.hidden = false;
+        return;
+      }
+      setBtnLoading(btn, true);
+      box.hidden = true;
+      const res = await changeMemberPassword({ currentPassword: oldPw, newPassword: pw });
+      setBtnLoading(btn, false);
+      box.className = `alert ${res.ok ? 'alert-ok' : 'alert-err'}`;
+      box.textContent = res.ok ? 'Password updated. Other devices have been signed out.' : res.error;
       box.hidden = false;
-      if (ok) e.target.reset();
+      if (res.ok) form.reset();
     });
 
     accRoot.querySelectorAll('[data-view-order]').forEach((btn) => {
@@ -1305,6 +1520,8 @@ function initSubmitGuard() {
     'submit',
     (e) => {
       const form = e.target;
+      // Async auth/profile forms manage their own loading & double-submit state.
+      if (form.hasAttribute('data-async-form')) return;
       if (form.dataset.sending) {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -1391,6 +1608,12 @@ function initGlobalEvents() {
       return;
     }
 
+    const waCheckoutBtn = e.target.closest('[data-wa-checkout]');
+    if (waCheckoutBtn) {
+      triggerDirectWhatsAppCheckout(waCheckoutBtn);
+      return;
+    }
+
     if (e.target.closest('[data-open-nav]')) {
       navDrawer?.showModal();
     }
@@ -1448,4 +1671,5 @@ document.addEventListener('DOMContentLoaded', () => {
   bindSearchPair('header-search-form', 'header-search-input', 'header-search-results');
   bindSearchPair('hero-search-form', 'hero-search-input', 'hero-search-results');
   syncGlobalUI();
+  hydrateMemberSession(() => syncGlobalUI());
 });

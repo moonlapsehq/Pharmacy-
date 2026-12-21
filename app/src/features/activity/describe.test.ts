@@ -48,3 +48,10 @@ test('home banner: photos added, replaced and removed in words, never file paths
   assert.equal(describe(row(withPhoto, { ...withPhoto, wide_path: 'banner/offer-wide-2', alt: 'Nebulizer offer', link: '/shop/' })), 'Home banner screen "Offer": replaced the computer photo, changed the photo description, now links to /shop/');
   assert.equal(describe(row(withPhoto, slide)), 'Home banner screen "Offer": removed the computer photo');
 });
+
+test('member admin actions read as plain sentences', () => {
+  assert.equal(describe(row({ action: 'member.deactivate', tableName: 'members', after: { name: 'Sita Gurung' } })), 'Deactivated member Sita Gurung');
+  assert.equal(describe(row({ action: 'member.reactivate', tableName: 'members', after: { name: 'Sita Gurung' } })), 'Reactivated member Sita Gurung');
+  assert.equal(describe(row({ action: 'member.signout', tableName: 'members', after: { name: 'Sita Gurung' } })), 'Signed out member Sita Gurung everywhere');
+  assert.equal(describe(row({ action: 'member.reset_link', tableName: 'members', after: { name: 'Sita Gurung' } })), 'Created a password reset link for member Sita Gurung');
+});

@@ -331,3 +331,77 @@ export const bannerSlidesInJaimini = jaimini.table("banner_slides", {
 	pgPolicy("jaimini_app_access", { as: "permissive", for: "all", to: ["jaimini_app"], using: sql`true`, withCheck: sql`true`  }),
 	check("banner_slides_slot_check", sql`slot = ANY (ARRAY['offer'::text, 'rx'::text, 'surgical'::text, 'members'::text])`),
 ]);
+
+export const membersInJaimini = jaimini.table("members", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	name: text().notNull(),
+	email: text().notNull(),
+	phone: text().notNull(),
+	phoneNormalized: text("phone_normalized").notNull(),
+	address: text(),
+	passwordHash: text("password_hash").notNull(),
+	active: boolean().default(true).notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+	lastLoginAt: timestamp("last_login_at", { withTimezone: true, mode: 'date' }),
+	lastSeenAt: timestamp("last_seen_at", { withTimezone: true, mode: 'date' }),
+}, (table) => [
+	index("members_active_idx").using("btree", table.active.asc().nullsLast().op("bool_ops")),
+	index("members_created_idx").using("btree", table.createdAt.desc().nullsFirst().op("timestamptz_ops")),
+	index("members_last_seen_idx").using("btree", table.lastSeenAt.desc().nullsLast().op("timestamptz_ops")),
+	index("members_name_idx").using("btree", sql`lower(name)`),
+	index("members_search_trgm").using("gin", sql`(((((((name || ' '::text) || email) || ' '::text) || phone) || ' '::text) || phone_normalized) || ' '::text) || COALESCE(address, ''::text))`),
+	unique("members_email_key").on(table.email),
+	unique("members_phone_normalized_key").on(table.phoneNormalized),
+	pgPolicy("jaimini_app_access", { as: "permissive", for: "all", to: ["jaimini_app"], using: sql`true`, withCheck: sql`true` }),
+	check("members_address_check", sql`length(address) <= 300`),
+	check("members_email_check", sql`(email = lower(email)) AND (length(email) <= 254)`),
+	check("members_name_check", sql`(length(name) >= 1) AND (length(name) <= 120)`),
+	check("members_phone_check", sql`(length(phone) >= 7) AND (length(phone) <= 20)`),
+	check("members_phone_normalized_check", sql`phone_normalized ~ '^[0-9]{7,15}$'::text`),
+]);
+
+export const memberSessionsInJaimini = jaimini.table("member_sessions", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	memberId: uuid("member_id").notNull(),
+	tokenHash: text("token_hash").notNull(),
+	expiresAt: timestamp("expires_at", { withTimezone: true, mode: 'date' }).notNull(),
+	lastSeenAt: timestamp("last_seen_at", { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+	ipAddress: text("ip_address"),
+	userAgent: text("user_agent"),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+}, (table) => [
+	index("member_sessions_expires_idx").using("btree", table.expiresAt.asc().nullsLast().op("timestamptz_ops")),
+	index("member_sessions_member_idx").using("btree", table.memberId.asc().nullsLast().op("uuid_ops")),
+	foreignKey({
+			columns: [table.memberId],
+			foreignColumns: [membersInJaimini.id],
+			name: "member_sessions_member_id_fkey"
+		}).onDelete("cascade"),
+	unique("member_sessions_token_hash_key").on(table.tokenHash),
+	pgPolicy("jaimini_app_access", { as: "permissive", for: "all", to: ["jaimini_app"], using: sql`true`, withCheck: sql`true` }),
+]);
+
+export const memberPasswordResetsInJaimini = jaimini.table("member_password_resets", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	memberId: uuid("member_id").notNull(),
+	tokenHash: text("token_hash").notNull(),
+	createdBy: uuid("created_by"),
+	expiresAt: timestamp("expires_at", { withTimezone: true, mode: 'date' }).notNull(),
+	usedAt: timestamp("used_at", { withTimezone: true, mode: 'date' }),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+}, (table) => [
+	index("member_password_resets_member_idx").using("btree", table.memberId.asc().nullsLast().op("uuid_ops")),
+	foreignKey({
+			columns: [table.createdBy],
+			foreignColumns: [usersInJaimini.id],
+			name: "member_password_resets_created_by_fkey"
+		}).onDelete("set null"),
+	foreignKey({
+			columns: [table.memberId],
+			foreignColumns: [membersInJaimini.id],
+			name: "member_password_resets_member_id_fkey"
+		}).onDelete("cascade"),
+	unique("member_password_resets_token_hash_key").on(table.tokenHash),
+	pgPolicy("jaimini_app_access", { as: "permissive", for: "all", to: ["jaimini_app"], using: sql`true`, withCheck: sql`true` }),
+]);
