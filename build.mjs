@@ -1,13 +1,22 @@
 // Static generator for Jaimini Pharmacy (17 required pages + SEO files).
 // Run: node build.mjs
-import { mkdirSync, writeFileSync, cpSync } from 'node:fs';
+import { mkdirSync, writeFileSync, cpSync, rmSync } from 'node:fs';
 import { SITE, DISCOUNT_CONFIG, SERVICES, FAQ, POLICIES } from './data.js';
-import { loadCatalog } from './catalog.mjs';
+// The address this build is served at: canonical links, the sitemap and structured data all use it.
+// Set SITE_URL on the server that builds the site (e.g. https://www.example.com.np); on Vercel its own address is used.
+{
+  const fromEnv = process.env.SITE_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL && `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`);
+  if (fromEnv) {
+    if (!/^https:\/\/[a-z0-9.-]+(:\d+)?\/?$/i.test(fromEnv)) throw new Error(`SITE_URL must look like https://www.example.com, got ${fromEnv}`);
+    SITE.url = fromEnv.replace(/\/$/, '');
+  }
+}
+import { loadCatalog, BANNER_SLOTS } from './catalog.mjs';
 import { money, whatsAppUrl, isItemDiscountEligible, memberRate, pctLabel } from './src/order.js';
-import { productCard, productMedia, hasPrice } from './src/card.js';
+import { productCard, productMedia, hasPrice, productDetail, productUrl } from './src/card.js';
 import { renderPost, postText, readingMinutes } from './src/blog-render.js';
 
-const { CATEGORIES, PRODUCTS, POSTS, MEMBER_PCT, source: CATALOG_SOURCE } = await loadCatalog();
+const { CATEGORIES, PRODUCTS, POSTS, BANNER = {}, MEMBER_PCT, source: CATALOG_SOURCE } = await loadCatalog();
 // The standard member discount: set in the dashboard, else the sample rate in data.js.
 const STD_PCT = MEMBER_PCT ?? +(DISCOUNT_CONFIG.rate * 100).toFixed(2);
 const PCT = `${STD_PCT}%`;
@@ -58,6 +67,31 @@ const crumbsNav = (items) =>
     )
     .join('')}</nav>`;
 
+// Placeholders shaped like the real content, shown for the moment before the browser code fills a page in.
+const line = (w, cls = '') => `<span class="skel skel-line${cls}" style="width:${w}"></span>`;
+const SKELETONS = {
+  productDetail: `<div class="split-2 skel-wrap" style="align-items:start;" aria-hidden="true">
+      <div class="skel skel-media"></div>
+      <div style="display:grid;gap:12px;">
+        <div style="display:flex;gap:8px;">${line('130px', ' skel-pill')}${line('150px', ' skel-pill')}</div>
+        ${line('40%')}${line('85%', ' skel-h1')}${line('55%')}${line('95%')}${line('75%')}
+        <div class="skel skel-box"></div>
+        <div style="display:flex;gap:10px;"><span class="skel skel-btn" style="width:120px"></span><span class="skel skel-btn" style="width:150px"></span></div>
+      </div>
+    </div>`,
+  cart: `<div class="checkout-grid skel-wrap" aria-hidden="true">
+      <div class="policy-card" style="display:grid;gap:18px;">
+        ${[0, 1, 2].map(() => `<div style="display:grid;grid-template-columns:56px 1fr 90px;gap:14px;align-items:center;"><span class="skel skel-thumb"></span><span style="display:grid;gap:8px;">${line('70%')}${line('40%')}</span><span class="skel skel-btn"></span></div>`).join('')}
+      </div>
+      <div class="summary-box" style="display:grid;gap:12px;">${line('50%', ' skel-h2')}${line('100%')}${line('100%')}${line('80%')}<span class="skel skel-btn" style="width:100%"></span></div>
+    </div>`,
+  account: `<div class="policy-card skel-wrap" style="max-width:620px;margin-inline:auto;display:grid;justify-items:center;gap:12px;" aria-hidden="true">
+      ${line('60%', ' skel-h2')}${line('85%')}${line('70%')}
+      <div style="display:flex;gap:10px;margin-top:6px;"><span class="skel skel-btn" style="width:140px"></span><span class="skel skel-btn" style="width:130px"></span></div>
+    </div>`,
+  drawerItem: `<div class="skel-wrap" style="display:grid;gap:16px;padding:4px 0;" aria-hidden="true">${[0, 1].map(() => `<div style="display:grid;grid-template-columns:56px 1fr;gap:12px;align-items:center;"><span class="skel skel-thumb"></span><span style="display:grid;gap:8px;">${line('80%')}${line('45%')}</span></div>`).join('')}</div>`,
+};
+
 const SVG_SPRITE = `<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
   <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
   <symbol id="i-bag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8h12l1 12H5L6 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></symbol>
@@ -73,7 +107,7 @@ const SVG_SPRITE = `<svg xmlns="http://www.w3.org/2000/svg" style="display:none"
   <symbol id="i-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11Z"/><circle cx="12" cy="10" r="2.5"/></symbol>
 </svg>`;
 
-function layout({ title, description, path, bodyClass = '', content, ogImage = `${SITE.url}/images/og.jpg`, ogType = 'website', pageLd = null }) {
+function layout({ title, description, path, bodyClass = '', content, ogImage = `${SITE.url}/images/og.jpg`, ogType = 'website', pageLd = null, noindex = false }) {
   const canonical = `${SITE.url}${path}`;
   // [label, href, dropdown items?]. Prescription lives on the upload icon; Contact and FAQ sit under About.
   const navLinks = [
@@ -110,6 +144,7 @@ function layout({ title, description, path, bodyClass = '', content, ogImage = `
   <title>${esc(title)}</title>
   <meta name="description" content="${esc(description)}">
   <link rel="canonical" href="${esc(canonical)}">
+  ${noindex ? '<meta name="robots" content="noindex, follow">' : ''}
   <meta name="theme-color" content="#0047AB">
   <meta property="og:site_name" content="${esc(SITE.name)}">
   <meta property="og:title" content="${esc(title)}">
@@ -118,6 +153,9 @@ function layout({ title, description, path, bodyClass = '', content, ogImage = `
   <meta property="og:url" content="${esc(canonical)}">
   <meta property="og:type" content="${ogType}">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="${esc(title)}">
+  <meta name="twitter:description" content="${esc(description)}">
+  <meta name="twitter:image" content="${esc(ogImage)}">
   <link rel="icon" href="/images/favicon.png" type="image/png">
   <link rel="apple-touch-icon" href="/images/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -262,7 +300,7 @@ function layout({ title, description, path, bodyClass = '', content, ogImage = `
       <h2 id="cart-drawer-title">Shopping Cart</h2>
       <button type="button" class="icon-btn icon-btn--sq" data-close-drawer aria-label="Close shopping cart">${ic('i-close')}</button>
     </div>
-    <div id="cart-drawer-body" class="drawer-body"></div>
+    <div id="cart-drawer-body" class="drawer-body">${SKELETONS.drawerItem}</div>
     <div id="cart-drawer-foot" class="drawer-foot"></div>
   </dialog>
 
@@ -343,7 +381,8 @@ const SHELVES = [
 // Nothing marked featured/offer/best/new yet: one plain tab with the first products.
 if (!SHELVES.length) SHELVES.push(['all', 'Products', 'home-all-grid', PRODUCTS.slice(0, 8)]);
 
-const SLIDES = [
+// The home banner's own design, one per screen, in BANNER_SLOTS order (a screen may be empty: no offer yet).
+const DESIGN_SLIDES = [
   OFFER && ((n, N) => `            <article class="slide slide--blue" role="group" aria-roledescription="slide" aria-label="${n} of ${N}">
               <div class="slide-text">
                 <p class="slide-pill">Offer on our counter</p>
@@ -357,7 +396,7 @@ const SLIDES = [
                 </div>
                 <div class="slide-actions">
                   <button type="button" class="btn btn-white" data-add-sku="${esc(OFFER.sku)}">${ic('i-bag')}<span>Add to cart</span></button>
-                  <a class="btn btn-ghost-light" href="/product/?sku=${encodeURIComponent(OFFER.sku)}">View details</a>
+                  <a class="btn btn-ghost-light" href="${productUrl(OFFER)}">View details</a>
                 </div>
               </div>
               <div class="slide-art">
@@ -412,7 +451,7 @@ const SLIDES = [
               <div class="slide-art slide-art--list">
                 ${SURGICAL.length ? `<ul class="mini-list">
                   ${SURGICAL.map(
-                    (p) => `<li><a href="/product/?sku=${encodeURIComponent(p.sku)}">
+                    (p) => `<li><a href="${productUrl(p)}">
                       ${productMedia(p)}
                       <span><b>${esc(p.name)}</b><small>${esc(p.pack)}</small></span>
                       ${ic('i-chevron-r')}
@@ -449,11 +488,40 @@ ${BILL ? `              <div class="slide-art" aria-hidden="true">
 ` : ''}
             </article>
 `
-].filter(Boolean);
+];
+
+// Where a banner photo leads: a page of this site, a product's page or a WhatsApp chat (catalog.mjs checked the link).
+const bannerHref = (link) => {
+  if (link === 'whatsapp') return whatsAppUrl(`Namaste ${SITE.titleCaseName},`);
+  if (link.startsWith('product:')) {
+    const p = PRODUCTS.find((x) => x.sku === link.slice('product:'.length));
+    return p ? productUrl(p) : '/shop/';
+  }
+  return link;
+};
+
+// A screen the pharmacy gave its own photo in the dashboard (Home banner). The first screen's photo is the
+// page's main image, so it loads first; the others load when the banner gets to them.
+const photoSlide = (b) => (n, N) => {
+  const href = bannerHref(b.link);
+  const picture = `<picture>
+                ${b.phone ? `<source media="(max-width: 600px)" srcset="${esc(b.phone.src)}" width="${b.phone.width}" height="${b.phone.height}">` : ''}
+                <img src="${esc(b.wide.src)}" srcset="${esc(b.wide.src)} 1x, ${esc(b.wide.src2x)} 2x" alt="${esc(b.alt)}" width="${b.wide.width}" height="${b.wide.height}" decoding="async" ${n === 1 ? 'fetchpriority="high"' : 'loading="lazy"'}>
+              </picture>`;
+  const inner = href
+    ? `<a class="slide-photo" href="${esc(href)}"${href.startsWith('https:') ? ' target="_blank" rel="noopener"' : ''}>${picture}</a>`
+    : `<div class="slide-photo">${picture}</div>`;
+  return `            <article class="slide slide--photo" role="group" aria-roledescription="slide" aria-label="${n} of ${N}">
+              ${inner}
+            </article>
+`;
+};
+
+const SLIDES = BANNER_SLOTS.map((slot, i) => (BANNER[slot] ? photoSlide(BANNER[slot]) : DESIGN_SLIDES[i])).filter(Boolean);
 
 const homeHtml = layout({
-  title: `${SITE.titleCaseName} (${SITE.nepaliName}) | Online Pharmacy & Surgical Store`,
-  description: `Shop medical items, surgical products, orthopedic supports, skin care, supplements, baby care, and medical devices at ${SITE.titleCaseName}, Pokhara-17, Birauta. Order via WhatsApp ${SITE.phones[0]}.`,
+  title: `${SITE.titleCaseName} (${SITE.nepaliName}) | Pharmacy in Pokhara`,
+  description: `Medicines, surgical supplies, orthopedic supports, baby care and medical devices at ${SITE.titleCaseName}, Birauta, Pokhara-17. Order online, confirm on WhatsApp.`,
   path: '/',
   bodyClass: 'is-home',
   content: `
@@ -629,7 +697,7 @@ const shopHtml = layout({
             <option value="price-asc">Price: Low to High</option>
             <option value="price-desc">Price: High to Low</option>
           </select>
-          <span id="shop-count" style="font-size:13.5px;font-weight:700;color:var(--muted);"></span>
+          <span id="shop-count" style="font-size:13.5px;font-weight:700;color:var(--muted);">${PRODUCTS.length} product${PRODUCTS.length === 1 ? "" : "s"} shown</span>
         </div>
         <div id="shop-grid" class="prod-grid">
           ${PRODUCTS.map((p) => productCard(p)).join('')}
@@ -639,31 +707,76 @@ const shopHtml = layout({
   `,
 });
 
-// --- 3. PRODUCT DETAILS PAGE ---
-const productHtml = layout({
-  title: `Product Details | ${SITE.titleCaseName}`,
-  description: 'Inspect product pack details, usage & storage guidance, standard vs. member pricing, and compliance notices.',
-  path: '/product/',
-  content: `
-    <section class="page-head">
-      <div class="wrap">
-        ${crumbsNav([['Home', '/'], ['Shop', '/shop/'], ['Product Details', '/product/']])}
-        <p id="pdp-crumb-title" style="margin:0;font-weight:700;color:var(--blue);font-size:14px;">Product Specification</p>
-      </div>
+// --- 3. PRODUCT PAGES ---
+// Each product has its own page, built with its content, price and structured data so search engines can read it.
+// /product/?sku=... is kept only so old links still work: it forwards to the product's own page.
+const breadcrumbLd = (items) => ({
+  '@type': 'BreadcrumbList',
+  itemListElement: items.map(([name, path], i) => ({ '@type': 'ListItem', position: i + 1, name, item: `${SITE.url}${path}` })),
+});
+const clip = (text, max) => (text.length > max ? `${text.slice(0, max - 1).replace(/\s+\S*$/, '')}…` : text);
+const relatedTo = (p) => PRODUCTS.filter((x) => x.sku !== p.sku && (x.category === p.category || x.featured)).slice(0, 4);
+
+const productPage = (p) => {
+  const url = `/product/${p.slug}/`;
+  const cat = CATEGORIES.find((c) => c.slug === p.category);
+  const crumbs = [['Home', '/'], ['Shop', '/shop/'], ...(cat ? [[cat.name, `/shop/?cat=${encodeURIComponent(cat.slug)}`]] : []), [p.name, url]];
+  // Name and price first, so they survive when search results cut the description short.
+  const lead = hasPrice(p) ? `${p.name}, Rs. ${p.price.toLocaleString('en-IN')} at ${SITE.titleCaseName}, Pokhara.` : `${p.name} at ${SITE.titleCaseName}, Pokhara. Ask the price on WhatsApp.`;
+  const description = clip(`${lead} ${p.shortDesc || (p.pack ? `Pack: ${p.pack}.` : 'Order online and confirm on WhatsApp.')}`.replace(/\s+/g, ' '), 158);
+  const related = relatedTo(p);
+  const productLd = {
+    '@type': 'Product',
+    name: p.name,
+    sku: p.sku,
+    url: `${SITE.url}${url}`,
+    ...(p.imgLarge || p.img ? { image: [p.imgLarge || p.img] } : {}),
+    ...(p.shortDesc ? { description: p.shortDesc } : {}),
+    ...(p.brand ? { brand: { '@type': 'Brand', name: p.brand } } : {}),
+    ...(cat ? { category: [cat.name, p.subcategory].filter(Boolean).join(' > ') } : {}),
+    ...(hasPrice(p)
+      ? { offers: { '@type': 'Offer', price: String(p.price), priceCurrency: 'NPR', url: `${SITE.url}${url}`, seller: { '@type': 'Pharmacy', name: SITE.titleCaseName } } }
+      : {}),
+  };
+  return layout({
+    title: clip(`${p.name}${p.pack && `${p.name} (${p.pack})`.length <= 42 ? ` (${p.pack})` : ''} | ${SITE.titleCaseName}`, 70),
+    description,
+    path: url,
+    ogType: 'product',
+    ...(p.imgLarge || p.img ? { ogImage: p.imgLarge || p.img } : {}),
+    pageLd: { '@context': 'https://schema.org', '@graph': [productLd, breadcrumbLd(crumbs)] },
+    content: `
+    <section class="page-head page-head--slim">
+      <div class="wrap">${crumbsNav(crumbs)}</div>
     </section>
     <section class="sec">
-      <div class="wrap" id="product-detail-root">
-        <p>Loading product specifications…</p>
+      <div class="wrap" id="product-detail-root" data-sku="${esc(p.sku)}">
+        ${productDetail(p, { categoryName: cat?.name || '' })}
       </div>
     </section>
-    <section class="sec sec-ice">
+    ${related.length ? `<section class="sec sec-ice">
       <div class="wrap">
         <div class="sec-head">
-          <div><h2 class="sec-title">Related Products</h2></div>
-          <a class="btn btn-line btn-sm" href="/shop/">Back to Shop</a>
+          <div><h2 class="sec-title">You may also need</h2></div>
+          <a class="btn btn-line btn-sm" href="/shop/">Back to shop</a>
         </div>
-        <div id="pdp-related" class="prod-grid"></div>
+        <div id="pdp-related" class="prod-grid">${related.map((x) => productCard(x)).join('')}</div>
       </div>
+    </section>` : ''}
+  `,
+  });
+};
+
+// Shape of the product page while an old /product/?sku= link forwards to the real page.
+const productHtml = layout({
+  title: `Product | ${SITE.titleCaseName}`,
+  description: `Product details at ${SITE.titleCaseName}.`,
+  path: '/product/',
+  noindex: true,
+  content: `
+    <section class="page-head page-head--slim"><div class="wrap"><span class="skel skel-line" style="width:220px"></span></div></section>
+    <section class="sec">
+      <div class="wrap" id="product-detail-root" aria-busy="true">${SKELETONS.productDetail}</div>
     </section>
   `,
 });
@@ -671,7 +784,7 @@ const productHtml = layout({
 // --- 4. CATEGORIES PAGE ---
 const categoriesHtml = layout({
   title: `Product Categories & Subcategories | ${SITE.titleCaseName}`,
-  description: `Explore all ${CATEGORIES.length} product categories and subcategories at Jaimini Pharmacy, Pokhara-17.`,
+  description: clip(`All ${CATEGORIES.length} product categories at ${SITE.titleCaseName}, Pokhara: ${CATEGORIES.map((c) => c.name.toLowerCase()).join(', ')}.`, 158),
   path: '/categories/',
   content: `
     <section class="page-head">
@@ -713,6 +826,7 @@ const cartHtml = layout({
   title: `Shopping Cart | ${SITE.titleCaseName}`,
   description: `Review your selected pharmacy items, update quantities, preview ${PCT} Member Discounts, and proceed to WhatsApp Checkout.`,
   path: '/cart/',
+  noindex: true,
   content: `
     <section class="page-head">
       <div class="wrap">
@@ -722,7 +836,7 @@ const cartHtml = layout({
       </div>
     </section>
     <section class="sec">
-      <div class="wrap" id="cart-page-root"></div>
+      <div class="wrap" id="cart-page-root" aria-busy="true">${SKELETONS.cart}</div>
     </section>
   `,
 });
@@ -732,6 +846,7 @@ const checkoutHtml = layout({
   title: `Checkout & WhatsApp Order | ${SITE.titleCaseName}`,
   description: 'Enter delivery or store pickup details and submit your Pending Confirmation order directly via WhatsApp (+9779867887979).',
   path: '/checkout/',
+  noindex: true,
   content: `
     <section class="page-head">
       <div class="wrap">
@@ -751,6 +866,7 @@ const loginHtml = layout({
   title: `Customer Login | ${SITE.titleCaseName}`,
   description: `Log in to your Jaimini Pharmacy customer account to view order history and apply the proposed ${PCT} Member Discount on eligible products.`,
   path: '/login/',
+  noindex: true,
   content: `
     <section class="page-head">
       <div class="wrap">
@@ -817,6 +933,7 @@ const registerHtml = layout({
   title: `Customer Registration | ${SITE.titleCaseName}`,
   description: 'Create your free Jaimini Pharmacy customer account and enjoy extra discounts on eligible products.',
   path: '/register/',
+  noindex: true,
   content: `
     <section class="page-head">
       <div class="wrap">
@@ -865,6 +982,7 @@ const accountHtml = layout({
   title: `My Account & Order History | ${SITE.titleCaseName}`,
   description: 'Manage your Jaimini Pharmacy profile, inspect Order History and Order Details, and track Prescription Upload statuses.',
   path: '/account/',
+  noindex: true,
   content: `
     <section class="page-head">
       <div class="wrap">
@@ -873,7 +991,7 @@ const accountHtml = layout({
       </div>
     </section>
     <section class="sec">
-      <div class="wrap" id="account-root"></div>
+      <div class="wrap" id="account-root" aria-busy="true">${SKELETONS.account}</div>
     </section>
     <dialog id="order-detail-modal" class="modal" aria-labelledby="od-title">
       <div class="drawer-head">
@@ -1071,7 +1189,7 @@ const faqHtml = layout({
 function renderPolicyPage(policy, path) {
   return layout({
     title: `${policy.title} | ${SITE.titleCaseName}`,
-    description: `${policy.title} for ${SITE.titleCaseName}, Pokhara-17, Birauta, Kaski, Nepal.`,
+    description: clip(`${policy.title} of ${SITE.titleCaseName}, Pokhara-17: ${policy.sections[0]?.body ?? ''}`, 158),
     path,
     content: `
       <section class="page-head">
@@ -1102,8 +1220,8 @@ function renderPolicyPage(policy, path) {
 // --- 18. BLOG (only when the dashboard has published posts) ---
 const LABELS = [...new Set(POSTS.flatMap((p) => p.labels))].sort((a, b) => a.localeCompare(b));
 const blogIndexHtml = layout({
-  title: `Blog | ${SITE.titleCaseName}`,
-  description: `Health articles from ${SITE.titleCaseName}, Pokhara: medicines, everyday care and advice from our pharmacist.`,
+  title: `Health Blog | ${SITE.titleCaseName}, Pokhara`,
+  description: `Health articles from ${SITE.titleCaseName} in Pokhara: using medical devices at home, everyday care, and practical advice on medicines and first aid.`,
   path: '/blog/',
   content: `
     <section class="page-head">
@@ -1202,13 +1320,14 @@ ${POSTS.slice(0, 20)
 const PAGES = [
   ['index.html', homeHtml],
   ['shop/index.html', shopHtml],
-  ['product/index.html', productHtml],
+  ['product/index.html', productHtml, null, true],
+  ...PRODUCTS.map((p) => [`product/${p.slug}/index.html`, productPage(p), p.updatedAt]),
   ['categories/index.html', categoriesHtml],
-  ['cart/index.html', cartHtml],
-  ['checkout/index.html', checkoutHtml],
-  ['login/index.html', loginHtml],
-  ['register/index.html', registerHtml],
-  ['account/index.html', accountHtml],
+  ['cart/index.html', cartHtml, null, true],
+  ['checkout/index.html', checkoutHtml, null, true],
+  ['login/index.html', loginHtml, null, true],
+  ['register/index.html', registerHtml, null, true],
+  ['account/index.html', accountHtml, null, true],
   ['prescription/index.html', prescriptionHtml],
   ['about/index.html', aboutHtml],
   ['contact/index.html', contactHtml],
@@ -1220,6 +1339,8 @@ const PAGES = [
   ...(POSTS.length ? [['blog/index.html', blogIndexHtml, POSTS[0].updatedAt], ...POSTS.map((p) => [`blog/${p.slug}/index.html`, postPage(p), p.updatedAt])] : []),
 ];
 
+// Start empty, so a deleted product or post does not leave its old page behind.
+rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 cpSync('images', `${OUT}/images`, {
   recursive: true,
@@ -1239,7 +1360,8 @@ for (const [rel, html] of PAGES) {
   writeFileSync(full, html);
 }
 
-const urls = PAGES.map(([rel, , lastmod]) => [`${SITE.url}/${rel.replace(/index\.html$/, '')}`, lastmod]);
+// Only public pages: cart, checkout, sign-in, account and the old product link are noindex.
+const urls = PAGES.filter(([, , , hidden]) => !hidden).map(([rel, , lastmod]) => [`${SITE.url}/${rel.replace(/index\.html$/, '')}`, lastmod]);
 writeFileSync(
   `${OUT}/sitemap.xml`,
   `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls

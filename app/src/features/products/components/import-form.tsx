@@ -40,7 +40,7 @@ export function ImportForm() {
             {pending ? 'Checking…' : 'Check file'}
           </Button>
           {ready && (
-            <Button disabled={pending} onClick={() => run(true)}>
+            <Button pending={pending} onClick={() => run(true)}>
               Import {result.creates + result.updates} products
             </Button>
           )}

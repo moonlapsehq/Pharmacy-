@@ -67,7 +67,7 @@ export function AddStaffDialog({ open, onOpenChange, onAdded }: { open: boolean;
             </p>
           )}
           <DialogFooter>
-            <Button type="submit" disabled={pending}>
+            <Button type="submit" pending={pending}>
               {pending ? 'Adding…' : 'Add and get link'}
             </Button>
           </DialogFooter>

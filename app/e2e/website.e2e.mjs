@@ -106,7 +106,13 @@ run(async () => {
     await w.goto(W + '/shop/');
     check('shop hides unpublished product', !(await w.content()).includes('E2E Hidden Cream'));
 
+    // Old links (/product/?sku=) forward to the product's own, fully built page.
     await w.goto(W + '/product/?sku=E2E-ASK-1');
+    await w.waitForURL(/\/product\/[a-z0-9-]+\/$/);
+    check('old product link forwards to its own page', /\/product\/e2e-[a-z0-9-]+\/$/.test(w.url()), w.url());
+    const built = await (await fetch(w.url())).text();
+    check('product page is built with its content and Product data', /Ask the price on WhatsApp/.test(built) && /"@type":"Product"/.test(built));
+    check('old product page is noindex', /noindex/.test(await (await fetch(W + '/product/')).text()));
     const pdp = await w.locator('#product-detail-root').textContent();
     check('product page without price: WhatsApp, no cart', /Ask the price on WhatsApp/.test(pdp) && !(await w.locator('#product-detail-root [data-add-sku]').count()));
     check('product page hides empty notes', !/Usage Guidance|Storage:/.test(pdp));
@@ -114,7 +120,10 @@ run(async () => {
     check('unknown SKU: not listed message', /not listed right now/.test(await w.locator('#product-detail-root').textContent()));
 
     await w.goto(W + '/product/?sku=E2E-OFFER-1');
-    await w.click('#product-detail-root [data-add-sku]');
+    await w.waitForURL(/\/product\/[a-z0-9-]+\/$/);
+    await w.dblclick('#product-detail-root [data-add-sku]');
+    const added = await w.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((x) => /cart/i.test(x))) || '[]').find((i) => i.sku === 'E2E-OFFER-1')?.qty);
+    check('double click adds the item once', added === 1, String(added));
     await w.evaluate(() => {
       const k = Object.keys(localStorage).find((x) => /cart/i.test(x));
       const c = JSON.parse(localStorage.getItem(k));

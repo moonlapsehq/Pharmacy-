@@ -42,7 +42,7 @@ export function DiscountSettingsForm({ standardPct, onRx }: { standardPct: numbe
               {error}
             </p>
           )}
-          <Button type="submit" className="justify-self-start" disabled={pending}>
+          <Button type="submit" className="justify-self-start" pending={pending}>
             {pending ? 'Saving…' : 'Save'}
           </Button>
         </form>

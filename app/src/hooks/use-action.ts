@@ -1,6 +1,6 @@
 'use client';
 import { useRouter } from 'next/navigation';
-import { useTransition } from 'react';
+import { useRef, useTransition } from 'react';
 import { toast } from 'sonner';
 import type { ActionResult } from '@/lib/action';
 
@@ -19,8 +19,12 @@ type Options<R> = {
 export function useAction() {
   const [pending, start] = useTransition();
   const router = useRouter();
+  // `pending` reaches the button one render late; this stops a fast double click sending the action twice.
+  const busy = useRef(false);
 
   function run<R extends ActionResult>(action: () => Promise<R>, opts: Options<R> = {}) {
+    if (busy.current) return;
+    busy.current = true;
     start(async () => {
       let r: R;
       try {
@@ -28,6 +32,8 @@ export function useAction() {
       } catch {
         const msg = 'Something went wrong. Check your connection and try again.';
         return void (opts.onError ? opts.onError(msg) : toast.error(msg));
+      } finally {
+        busy.current = false;
       }
       if (!r.ok) return void (opts.onError ? opts.onError(r.error) : toast.error(r.error));
       const ok = r as Ok<R>;

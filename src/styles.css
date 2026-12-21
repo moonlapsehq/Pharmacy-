@@ -37,7 +37,7 @@
 html { -webkit-text-size-adjust: 100%; scroll-padding-top: 88px; }
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
 
 body {
@@ -193,6 +193,17 @@ p, figure { margin: 0; }
 .slide--ice { background: var(--ice); color: var(--ink); }
 .slide--ice::before { background: rgb(0 71 171 / 0.05); }
 .slide--deep { background: var(--blue-d); color: #fff; }
+/* A screen with the pharmacy's own photo (dashboard: Home banner): edge to edge, cropped to the banner's shape. */
+/* Its width is the slider's; the spacer gives it at least the photo's height (2400 × 1000, phones 1080 × 1280),
+   and it grows to match taller design screens. The photo then crops from the centre. */
+.slides > .slide--photo { display: block; padding: 0; background: var(--ice); }
+.slide--photo::before { content: none; }
+.slide--photo::after { content: ''; display: block; padding-top: calc(100% * 5 / 12); }
+.slide-photo { position: absolute; inset: 0; display: block; }
+.slide-photo picture, .slide-photo img { display: block; width: 100%; height: 100%; }
+.slide-photo img { object-fit: cover; }
+a.slide-photo:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px; }
+@media (max-width: 600px) { .slide--photo::after { padding-top: calc(100% * 32 / 27); } }
 .slide-text { display: flex; flex-direction: column; justify-content: center; padding: clamp(26px, 4.5vw, 60px); padding-bottom: 8px; }
 .slide-pill { align-self: flex-start; padding: 5px 12px; border-radius: 999px; background: rgb(255 255 255 / 0.16); font-size: 13.5px; font-weight: 600; }
 .slide--ice .slide-pill { background: var(--blue-soft); color: var(--blue); }
@@ -839,3 +850,31 @@ a.btn-add-cart { text-decoration: none; }
   .cat-card-title { font-size: 16.5px; }
   .cat-card-subs { margin-top: 10px; }
 }
+
+/* Loading: skeletons shaped like the real content, a shimmer on photos until they load */
+@keyframes shimmer { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+.skel, .prod-img-wrap img:not(.is-loaded), .post-card-media img:not(.is-loaded), .cat-card-media img:not(.is-loaded), #product-detail-root img:not(.is-loaded) {
+  background: linear-gradient(90deg, var(--ice) 0%, #F4F7FC 45%, var(--ice) 90%) 0 0 / 200% 100%;
+  animation: shimmer 1.3s ease-in-out infinite;
+}
+.skel { display: block; border-radius: 8px; }
+.skel-line { height: 14px; }
+.skel-h1 { height: 34px; }
+.skel-h2 { height: 22px; }
+.skel-pill { height: 26px; border-radius: 999px; }
+.skel-btn { height: 46px; border-radius: var(--r-ctl); }
+.skel-thumb { width: 56px; height: 56px; border-radius: 12px; }
+.skel-media { aspect-ratio: 1; border-radius: 12px; }
+.skel-box { height: 92px; border-radius: 14px; }
+.page-head--slim { padding-block: 18px; }
+
+/* Buttons: a small press, a bump on the cart when something is added, a spinner while sending */
+.btn, .icon-btn, .chip, .qty-step button { transition: background-color 0.15s, border-color 0.15s, color 0.15s, transform 0.12s ease; }
+.btn:active:not(:disabled), .icon-btn:active, .chip:active, .qty-step button:active { transform: scale(0.96); }
+@keyframes cart-bump { 0%, 100% { transform: scale(1); } 35% { transform: scale(1.18); } 65% { transform: scale(0.94); } }
+.icon-btn--cart.is-bumped { animation: cart-bump 0.45s ease; }
+.btn:disabled, .btn[aria-disabled="true"] { opacity: 0.6; cursor: not-allowed; }
+.is-loading { position: relative; color: transparent !important; pointer-events: none; }
+.is-loading::after { content: ''; position: absolute; inset: 0; margin: auto; width: 18px; height: 18px; border: 2px solid currentColor; border-color: rgb(255 255 255 / 0.9) rgb(255 255 255 / 0.9) transparent transparent; border-radius: 50%; animation: spin 0.7s linear infinite; }
+.btn-line.is-loading::after, .btn-ghost-light.is-loading::after { border-color: var(--blue) var(--blue) transparent transparent; }
+@keyframes spin { to { transform: rotate(360deg); } }

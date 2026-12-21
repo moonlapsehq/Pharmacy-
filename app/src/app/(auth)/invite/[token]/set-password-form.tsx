@@ -25,7 +25,7 @@ export function SetPasswordForm({ token, email }: { token: string; email: string
           <AlertDescription>{state.error}</AlertDescription>
         </Alert>
       )}
-      <Button type="submit" disabled={pending}>
+      <Button type="submit" pending={pending}>
         {pending ? 'Saving…' : 'Set password'}
       </Button>
     </form>

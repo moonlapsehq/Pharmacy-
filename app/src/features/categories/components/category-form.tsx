@@ -55,7 +55,7 @@ export function CategoryForm({ id, initial }: { id: string; initial: { name: str
               {error}
             </p>
           )}
-          <Button type="submit" className="justify-self-start" disabled={pending}>
+          <Button type="submit" className="justify-self-start" pending={pending}>
             {pending ? 'Saving…' : 'Save changes'}
           </Button>
         </form>

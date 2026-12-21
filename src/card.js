@@ -3,11 +3,13 @@ import { money, memberRate, pctLabel, whatsAppUrl } from './order.js';
 
 /** A product without a price is asked about on WhatsApp instead of added to the cart. */
 export const hasPrice = (p) => typeof p.price === 'number';
+/** Each product has its own page; the query form is only a fallback for a product without a slug. */
+export const productUrl = (p) => (p.slug ? `/product/${p.slug}/` : `/product/?sku=${encodeURIComponent(p.sku)}`);
 export const askPriceUrl = (p) => whatsAppUrl(`Namaste! What is the price of ${p.name}${p.pack ? ` (${p.pack})` : ''}? Code: ${p.sku}`);
 
 /** Photo tile, or for a product without a photo a plain tile with the pharmacy cross (no fake picture). */
 export function productMedia(p, { size = 600, cls = '' } = {}) {
-  if (p.img) return `<img src="${esc(size > 600 ? p.imgLarge || p.img : p.img)}" alt="" width="600" height="600" loading="lazy"${cls ? ` class="${cls}"` : ''}>`;
+  if (p.img) return `<img src="${esc(size > 600 ? p.imgLarge || p.img : p.img)}" alt="" width="600" height="600" loading="lazy" decoding="async"${cls ? ` class="${cls}"` : ''}>`;
   return `<span class="no-photo${cls ? ` ${cls}` : ''}" aria-hidden="true"><svg viewBox="0 0 24 24" width="40" height="40"><path fill="currentColor" d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></svg></span>`;
 }
 
@@ -23,7 +25,7 @@ export function productCard(p, { memberActive = false, qty = 0 } = {}) {
   const eligible = rate > 0;
   const priced = hasPrice(p);
   const memberPrice = eligible && priced ? Math.round(p.price * (1 - rate)) : p.price;
-  const href = `/product/?sku=${encodeURIComponent(p.sku)}`;
+  const href = productUrl(p);
   const name = esc(p.name);
 
   let badge = '';
@@ -70,4 +72,67 @@ export function productCard(p, { memberActive = false, qty = 0 } = {}) {
       ${member}
     </div>
   </article>`;
+}
+
+/** The product page body, shared by the static build (one page per product) and the browser (member prices). */
+export function productDetail(p, { memberActive = false, categoryName = '' } = {}) {
+  const priced = hasPrice(p);
+  const rate = memberRate(p);
+  const eligible = rate > 0;
+  const memberPrice = eligible && priced ? Math.round(p.price * (1 - rate)) : p.price;
+  const meta = [['SKU', p.sku], ['Pack', p.pack], ['Brand', p.brand]].filter(([, v]) => v).map(([k, v]) => `${k}: ${esc(v)}`).join(' · ');
+  const notes = [['Usage Guidance', p.usage], ['Storage', p.storage], ['Compliance Note', p.complianceNote]].filter(([, v]) => v);
+
+
+  return `
+    <div class="split-2" style="align-items:start;">
+      <div style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px;">
+        ${p.img ? `<img src="${esc(p.imgLarge || p.img)}" alt="${esc(p.name)}" width="600" height="600" fetchpriority="high" style="width:100%;height:auto;border-radius:8px;">` : productMedia(p, { cls: 'pdp-no-photo' })}
+      </div>
+      <div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+          <span class="badge ${p.rxRequired ? 'badge-rx' : 'badge-otc'}">${p.rxRequired ? 'Prescription Required (DDA)' : 'Over-the-Counter Care'}</span>
+          ${p.isRealOffer ? '<span class="badge badge-offer">Verified Jaimini Offer</span>' : ''}
+          ${!eligible ? '<span class="badge badge-excluded">Excluded from Auto Discount</span>' : `<span class="badge badge-offer">${pctLabel(rate)} Member Eligible</span>`}
+        </div>
+        <p style="font-size:13px;font-weight:600;color:var(--blue);margin-bottom:4px;">${esc(categoryName)}${p.subcategory ? ` · ${esc(p.subcategory)}` : ''}</p>
+        <h1 style="font-size:clamp(24px,3.2vw,34px);font-weight:700;line-height:1.14;margin-bottom:8px;">${esc(p.name)}</h1>
+        <p class="mono" style="margin-bottom:14px;font-size:12.5px;color:var(--muted);">${meta}</p>
+        ${p.shortDesc ? `<p style="margin-bottom:18px;font-size:16px;color:var(--ink);">${esc(p.shortDesc)}</p>` : ''}
+
+        ${priced ? `<div class="summary-box" style="margin-bottom:18px;">
+          <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:12px;">
+            <span class="num" style="font-size:28px;font-weight:700;color:var(--blue);">${money(memberActive && eligible ? memberPrice : p.price)}</span>
+            ${p.mrp ? `<span class="num" style="font-size:15px;color:var(--muted);text-decoration:line-through;">MRP ${money(p.mrp)}</span>` : ''}
+          </div>
+          <p style="margin:6px 0 0;font-size:13.5px;color:${eligible ? 'var(--wa)' : 'var(--muted)'};font-weight:600;">
+            ${
+              eligible
+                ? memberActive
+                  ? `Member ${pctLabel(rate)} discount applied (Standard price ${money(p.price)}).`
+                  : `Member Price (${pctLabel(rate)} off): ${money(memberPrice)} — sign in to apply automatically.`
+                : esc(p.complianceNote || 'No member discount on this item.')
+            }
+          </p>
+        </div>` : `<div class="summary-box" style="margin-bottom:18px;">
+          <p style="margin:0;font-size:20px;font-weight:700;">Ask the price on WhatsApp</p>
+          <p style="margin:6px 0 0;font-size:13.5px;color:var(--muted);">Send us a message and we reply with today's price.</p>
+        </div>`}
+
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:20px;" data-sku="${esc(p.sku)}">
+          ${priced ? `<div class="qty-step">
+            <button type="button" data-card-step="-1" aria-label="Decrease quantity">−</button>
+            <span data-card-qty>1</span>
+            <button type="button" data-card-step="1" aria-label="Increase quantity">+</button>
+          </div>
+          <button type="button" class="btn btn-primary" data-add-sku="${esc(p.sku)}" data-open-drawer>Add to Cart</button>` : `<a class="btn btn-primary" href="${esc(askPriceUrl(p))}" target="_blank" rel="noopener">Ask the price on WhatsApp</a>`}
+          ${p.rxRequired ? '<a class="btn btn-line" href="/prescription/">Upload Prescription</a>' : ''}
+        </div>
+
+        ${notes.length ? `<div class="policy-card" style="display:grid;gap:10px;">
+          ${notes.map(([k, v]) => `<div><strong>${k}:</strong> <span style="color:var(--muted);">${esc(v)}</span></div>`).join('')}
+        </div>` : ''}
+      </div>
+    </div>
+  `;
 }

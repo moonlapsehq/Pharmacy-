@@ -21,7 +21,7 @@ export function PublishCard({ connected, lastAt, pending: changes }: PublishStat
           {connected ? 'Publishing takes about a minute.' : 'Publishing is not connected yet.'}
         </p>
       </div>
-      <Button disabled={pending || !connected} onClick={() => run(publishSite, { success: 'Publishing started. The website updates in about a minute.' })}>
+      <Button pending={pending} disabled={!connected} onClick={() => run(publishSite, { success: 'Publishing started. The website updates in about a minute.' })}>
         {pending ? 'Publishing…' : 'Publish changes'}
       </Button>
     </section>

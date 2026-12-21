@@ -2,13 +2,13 @@ import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { download, remove, signedUploadUrl, TooLarge, upload } from '@/lib/storage';
 import { BadImage, makeProductImages } from './image-processing';
-import { PRODUCT_IMAGE_MAX_BYTES, PRODUCT_IMAGE_TYPES } from './photos';
+import { PRODUCT_IMAGE_MAX_BYTES, PRODUCT_IMAGE_SIZES, PRODUCT_IMAGE_TYPES } from './photos';
 
 // The one photo pipeline, for product and blog photos alike: the browser uploads straight to the
 // private "incoming" bucket, then the server checks the real file, makes clean WebP copies for the
 // website and deletes the raw upload.
 
-type Area = 'products' | 'blog';
+type Area = 'products' | 'blog' | 'banner';
 const TOO_BIG = 'The photo is bigger than 10 MB.';
 
 /** Checks the file the browser says it will send, and returns where to send it. */
@@ -20,14 +20,17 @@ export async function startPhotoUpload(area: Area, file: { size: number; type: s
   return { ok: true as const, key, url: await signedUploadUrl('jaimini-incoming', `${area}/${key}`) };
 }
 
-/** Turns the uploaded file into `<path>-600.webp` and `<path>-1200.webp`. The raw upload is always deleted. */
-export async function storePhoto(area: Area, key: string, path: string) {
+/**
+ * Turns the uploaded file into `<path>-<size>.webp` for each size (products and blog: 600 and 1200).
+ * Returns the largest copy's real size. The raw upload is always deleted.
+ */
+export async function storePhoto(area: Area, key: string, path: string, sizes: readonly number[] = PRODUCT_IMAGE_SIZES) {
   const incoming = `${area}/${key}`;
   try {
-    const sizes = await makeProductImages(await download('jaimini-incoming', incoming, PRODUCT_IMAGE_MAX_BYTES));
-    await upload('jaimini-products', `${path}-600.webp`, sizes[600].data, 'image/webp');
-    await upload('jaimini-products', `${path}-1200.webp`, sizes[1200].data, 'image/webp');
-    return { ok: true as const, width: sizes[1200].width, height: sizes[1200].height };
+    const out = await makeProductImages(await download('jaimini-incoming', incoming, PRODUCT_IMAGE_MAX_BYTES), sizes);
+    for (const size of sizes) await upload('jaimini-products', `${path}-${size}.webp`, out[size].data, 'image/webp');
+    const largest = out[Math.max(...sizes)];
+    return { ok: true as const, width: largest.width, height: largest.height };
   } catch (e) {
     if (e instanceof BadImage) return { ok: false as const, error: e.message };
     if (e instanceof TooLarge) return { ok: false as const, error: TOO_BIG };

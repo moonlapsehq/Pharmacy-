@@ -11,6 +11,7 @@ export const ACTIVITY_AREAS = {
   categories: { label: 'Categories', where: inArray(a.tableName, ['categories', 'subcategories']) },
   staff: { label: 'Staff', where: inArray(a.tableName, ['users', 'staff_invites']) },
   blog: { label: 'Blog', where: eq(a.tableName, 'blog_posts') },
+  banner: { label: 'Home banner', where: eq(a.tableName, 'banner_slides') },
   website: { label: 'Publishing', where: eq(a.action, 'site.publish') },
 } satisfies Record<string, { label: string; where: SQL | undefined }>;
 export type ActivityArea = keyof typeof ACTIVITY_AREAS;

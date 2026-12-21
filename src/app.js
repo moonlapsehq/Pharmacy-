@@ -15,7 +15,7 @@ import {
   whatsAppUrl,
 } from './order.js';
 import { validateRxFile, formatBytes } from './rx.js';
-import { productCard, productMedia, hasPrice, askPriceUrl } from './card.js';
+import { productCard, productMedia, hasPrice, askPriceUrl, productDetail, productUrl } from './card.js';
 
 const STORAGE = {
   cart: 'jp_cart_v1',
@@ -270,7 +270,7 @@ function renderDrawer() {
         ${productMedia(l, { cls: 'thumb-56' })}
         <div>
           <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;">
-            <a href="/product/?sku=${encodeURIComponent(l.sku)}" style="font-weight:700;font-size:14px;text-decoration:none;">${esc(l.name)}</a>
+            <a href="${esc(productUrl(l))}" style="font-weight:700;font-size:14px;text-decoration:none;">${esc(l.name)}</a>
             <button type="button" class="btn btn-line btn-sm" data-remove-sku="${esc(l.sku)}" aria-label="Remove ${esc(l.name)}" style="min-height:36px;padding:0 10px;font-size:12px;">Remove</button>
           </div>
           <div style="font-size:12.5px;color:var(--muted);margin:2px 0 6px;">${esc(l.pack)} · ${money(l.unitPrice)} each ${
@@ -368,7 +368,7 @@ function bindSearchPair(formId, inputId, boxId) {
 
     box.innerHTML = matches
       .map(
-        (p) => `<a class="search-hit" href="/product/?sku=${encodeURIComponent(p.sku)}">
+        (p) => `<a class="search-hit" href="${esc(productUrl(p))}">
         ${productMedia(p, { cls: 'thumb-44' })}
         <span>
           <span class="search-hit-title">${esc(p.name)}</span>
@@ -461,8 +461,10 @@ function renderShopPage() {
 function renderProductPage() {
   const root = document.getElementById('product-detail-root');
   if (!root) return;
-  const params = new URLSearchParams(window.location.search);
-  const p = PRODUCTS.find((item) => item.sku === params.get('sku'));
+  const sku = root.dataset.sku || new URLSearchParams(window.location.search).get('sku');
+  const p = PRODUCTS.find((item) => item.sku === sku);
+  // Old links (/product/?sku=...) move to the product's own page.
+  if (p?.slug && !root.dataset.sku) return void window.location.replace(`/product/${p.slug}/`);
   if (!p) {
     root.innerHTML = `<div class="policy-card" style="text-align:center;padding:36px 20px;">
       <h1 style="margin-top:0;font-size:26px;">This product is not listed right now</h1>
@@ -475,68 +477,7 @@ function renderProductPage() {
     return;
   }
   const memberActive = isMember();
-  const priced = hasPrice(p);
-  const rate = memberRate(p);
-  const eligible = rate > 0;
-  const memberPrice = eligible && priced ? Math.round(p.price * (1 - rate)) : p.price;
-  const meta = [['SKU', p.sku], ['Pack', p.pack], ['Brand', p.brand]].filter(([, v]) => v).map(([k, v]) => `${k}: ${esc(v)}`).join(' · ');
-  const notes = [['Usage Guidance', p.usage], ['Storage', p.storage], ['Compliance Note', p.complianceNote]].filter(([, v]) => v);
-
-  document.title = `${p.name} | ${SITE.titleCaseName}`;
-  const crumbTitle = document.getElementById('pdp-crumb-title');
-  if (crumbTitle) crumbTitle.textContent = p.name;
-
-  root.innerHTML = `
-    <div class="split-2" style="align-items:start;">
-      <div style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px;">
-        ${p.img ? `<img src="${esc(p.imgLarge || p.img)}" alt="${esc(p.name)}" width="600" height="600" style="width:100%;border-radius:8px;">` : productMedia(p, { cls: 'pdp-no-photo' })}
-      </div>
-      <div>
-        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-          <span class="badge ${p.rxRequired ? 'badge-rx' : 'badge-otc'}">${p.rxRequired ? 'Prescription Required (DDA)' : 'Over-the-Counter Care'}</span>
-          ${p.isRealOffer ? '<span class="badge badge-offer">Verified Jaimini Offer</span>' : ''}
-          ${!eligible ? '<span class="badge badge-excluded">Excluded from Auto Discount</span>' : `<span class="badge badge-offer">${pctLabel(rate)} Member Eligible</span>`}
-        </div>
-        <p style="font-size:13px;font-weight:600;color:var(--blue);margin-bottom:4px;">${esc(catName(p.category))}${p.subcategory ? ` · ${esc(p.subcategory)}` : ''}</p>
-        <h1 style="font-size:clamp(24px,3.2vw,34px);font-weight:700;line-height:1.14;margin-bottom:8px;">${esc(p.name)}</h1>
-        <p class="mono" style="margin-bottom:14px;font-size:12.5px;color:var(--muted);">${meta}</p>
-        ${p.shortDesc ? `<p style="margin-bottom:18px;font-size:16px;color:var(--ink);">${esc(p.shortDesc)}</p>` : ''}
-
-        ${priced ? `<div class="summary-box" style="margin-bottom:18px;">
-          <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:12px;">
-            <span class="num" style="font-size:28px;font-weight:700;color:var(--blue);">${money(memberActive && eligible ? memberPrice : p.price)}</span>
-            ${p.mrp ? `<span class="num" style="font-size:15px;color:var(--muted);text-decoration:line-through;">MRP ${money(p.mrp)}</span>` : ''}
-          </div>
-          <p style="margin:6px 0 0;font-size:13.5px;color:${eligible ? 'var(--wa)' : 'var(--muted)'};font-weight:600;">
-            ${
-              eligible
-                ? memberActive
-                  ? `Member ${pctLabel(rate)} discount applied (Standard price ${money(p.price)}).`
-                  : `Member Price (${pctLabel(rate)} off): ${money(memberPrice)} — sign in to apply automatically.`
-                : esc(p.complianceNote || 'No member discount on this item.')
-            }
-          </p>
-        </div>` : `<div class="summary-box" style="margin-bottom:18px;">
-          <p style="margin:0;font-size:20px;font-weight:700;">Ask the price on WhatsApp</p>
-          <p style="margin:6px 0 0;font-size:13.5px;color:var(--muted);">Send us a message and we reply with today's price.</p>
-        </div>`}
-
-        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:20px;" data-sku="${esc(p.sku)}">
-          ${priced ? `<div class="qty-step">
-            <button type="button" data-card-step="-1" aria-label="Decrease quantity">−</button>
-            <span data-card-qty>1</span>
-            <button type="button" data-card-step="1" aria-label="Increase quantity">+</button>
-          </div>
-          <button type="button" class="btn btn-primary" data-add-sku="${esc(p.sku)}" data-open-drawer>Add to Cart</button>` : `<a class="btn btn-primary" href="${esc(askPriceUrl(p))}" target="_blank" rel="noopener">Ask the price on WhatsApp</a>`}
-          ${p.rxRequired ? '<a class="btn btn-line" href="/prescription/">Upload Prescription</a>' : ''}
-        </div>
-
-        ${notes.length ? `<div class="policy-card" style="display:grid;gap:10px;">
-          ${notes.map(([k, v]) => `<div><strong>${k}:</strong> <span style="color:var(--muted);">${esc(v)}</span></div>`).join('')}
-        </div>` : ''}
-      </div>
-    </div>
-  `;
+  root.innerHTML = productDetail(p, { memberActive, categoryName: catName(p.category) });
 
   const rel = document.getElementById('pdp-related');
   if (rel) {
@@ -578,7 +519,7 @@ function renderCartPage() {
                 .map(
                   (l) => `<tr>
                   <td>
-                    <a href="/product/?sku=${encodeURIComponent(l.sku)}" style="font-weight:700;text-decoration:none;">${esc(l.name)}</a>
+                    <a href="${esc(productUrl(l))}" style="font-weight:700;text-decoration:none;">${esc(l.name)}</a>
                     <div style="font-size:12.5px;color:var(--muted);">${esc(l.pack)}</div>
                     ${l.rxRequired ? '<span class="badge badge-rx">Rx</span>' : !l.eligible ? '<span class="badge badge-excluded">Excluded</span>' : ''}
                   </td>
@@ -1336,6 +1277,52 @@ function renderCurrentPage() {
   renderAuthPages();
   bindRxWidgets();
   bindContactForm();
+  // The skeletons are replaced now.
+  document.querySelectorAll('[aria-busy="true"]').forEach((el) => el.removeAttribute('aria-busy'));
+}
+
+const recentAdds = new Map();
+/** A short bounce on every cart button, so an add is visible even when the drawer stays closed. */
+function pulseCart() {
+  document.querySelectorAll('.icon-btn--cart').forEach((btn) => {
+    btn.classList.remove('is-bumped');
+    void btn.offsetWidth; // restart the animation
+    btn.classList.add('is-bumped');
+  });
+}
+
+/** Photos show a shimmer until they have loaded. */
+function initImageShimmer() {
+  const done = (img) => img.classList.add('is-loaded');
+  document.addEventListener('load', (e) => e.target.tagName === 'IMG' && done(e.target), true);
+  document.addEventListener('error', (e) => e.target.tagName === 'IMG' && done(e.target), true);
+  document.querySelectorAll('img').forEach((img) => img.complete && done(img));
+}
+
+/** Forms send once: a second click while the first submit is still being handled is ignored. */
+function initSubmitGuard() {
+  document.addEventListener(
+    'submit',
+    (e) => {
+      const form = e.target;
+      if (form.dataset.sending) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
+      form.dataset.sending = '1';
+      const btn = e.submitter || form.querySelector('[type="submit"]');
+      btn?.classList.add('is-loading');
+      btn?.setAttribute('aria-busy', 'true');
+      // The handlers here finish at once (or open WhatsApp), so the form is ready again a moment later.
+      setTimeout(() => {
+        delete form.dataset.sending;
+        btn?.classList.remove('is-loading');
+        btn?.removeAttribute('aria-busy');
+      }, 1200);
+    },
+    true
+  );
 }
 
 function initGlobalEvents() {
@@ -1357,6 +1344,11 @@ function initGlobalEvents() {
 
     const addBtn = e.target.closest('[data-add-sku]');
     if (addBtn) {
+      // A double click adds once; a second add after a short pause is a real second add.
+      const last = recentAdds.get(addBtn.dataset.addSku) || 0;
+      if (Date.now() - last < 700) return;
+      recentAdds.set(addBtn.dataset.addSku, Date.now());
+      pulseCart();
       const wrap = addBtn.closest('[data-sku]');
       const qty = Number(wrap?.querySelector('[data-card-qty]')?.textContent || 1);
       addToCart(addBtn.dataset.addSku, qty);
@@ -1444,6 +1436,8 @@ function initBlogFilter() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  initImageShimmer();
+  initSubmitGuard();
   initGlobalEvents();
   initBlogFilter();
   initHeroRxQuick();

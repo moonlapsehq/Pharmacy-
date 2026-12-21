@@ -315,3 +315,19 @@ export const schemaMigrationsInJaimini = jaimini.table("schema_migrations", {
 	name: text().primaryKey().notNull(),
 	appliedAt: timestamp("applied_at", { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
 });
+
+export const bannerSlidesInJaimini = jaimini.table("banner_slides", {
+	slot: text().primaryKey().notNull(),
+	widePath: text("wide_path"),
+	wideWidth: integer("wide_width"),
+	wideHeight: integer("wide_height"),
+	phonePath: text("phone_path"),
+	phoneWidth: integer("phone_width"),
+	phoneHeight: integer("phone_height"),
+	alt: text().default('').notNull(),
+	link: text().default('').notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+}, (table) => [
+	pgPolicy("jaimini_app_access", { as: "permissive", for: "all", to: ["jaimini_app"], using: sql`true`, withCheck: sql`true`  }),
+	check("banner_slides_slot_check", sql`slot = ANY (ARRAY['offer'::text, 'rx'::text, 'surgical'::text, 'members'::text])`),
+]);

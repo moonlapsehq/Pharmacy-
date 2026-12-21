@@ -187,7 +187,7 @@ export function ProductForm({ id, initial, categories, rules, readOnly }: { id?:
                 {error}
               </p>
             )}
-            <Button type="submit" disabled={pending}>
+            <Button type="submit" pending={pending}>
               {pending ? 'Saving…' : id ? 'Save changes' : 'Add product'}
             </Button>
             {!id && <p className="text-xs text-muted-foreground">Next you can add photos.</p>}

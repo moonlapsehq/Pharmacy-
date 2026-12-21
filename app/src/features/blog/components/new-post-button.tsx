@@ -9,7 +9,7 @@ export function NewPostButton() {
   const { pending, run } = useAction();
   const router = useRouter();
   return (
-    <Button disabled={pending} onClick={() => run(() => createPost(), { refresh: false, onSuccess: (r) => router.push(`/blog/${r.id}`) })}>
+    <Button pending={pending} onClick={() => run(() => createPost(), { refresh: false, onSuccess: (r) => router.push(`/blog/${r.id}`) })}>
       <Plus /> {pending ? 'Creating…' : 'New post'}
     </Button>
   );

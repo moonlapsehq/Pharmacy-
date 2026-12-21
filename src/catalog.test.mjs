@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pct, readPosts } from '../catalog.mjs';
+import { readBanner, BANNER_LINK, pct, readPosts, slugify } from '../catalog.mjs';
 
 const post = (o = {}) => ({ slug: 'winter-care', title: 'Winter care', body: { type: 'doc', content: [] }, publishedAt: '2026-12-01T03:15:00Z', ...o });
 
@@ -26,4 +26,29 @@ test('member discount percentages from the feed: only numbers from 0 to 100 are 
   assert.equal(pct(12.5), 12.5);
   assert.equal(pct(0), 0);
   for (const bad of [-1, 101, '10', null, undefined, NaN, Infinity]) assert.equal(pct(bad), undefined, String(bad));
+});
+
+test('product web addresses are safe folder names made from the product name', () => {
+  assert.equal(slugify('Crepe Bandage, Gauze & Surgical Gloves'), 'crepe-bandage-gauze-and-surgical-gloves');
+  assert.equal(slugify('../../etc/passwd'), 'etc-passwd');
+  assert.equal(slugify('Paracetamol 500mg (10 tablets)'), 'paracetamol-500mg-10-tablets');
+  assert.equal(slugify('जैमिनी'), '');
+  assert.match(slugify('x'.repeat(200)), /^x{80}$/);
+});
+
+test('home banner: only complete photo screens, safe links only', () => {
+  const wide = { src: 'https://img.example/w-1280.webp', src2x: 'https://img.example/w-2560.webp', width: 2400, height: 1000 };
+  const b = readBanner([
+    { slot: 'offer', alt: 'Nebulizer, Rs 700', link: 'product:NEB-1', wide, phone: { src: 'https://img.example/p.webp', width: 1080, height: 1280 } },
+    { slot: 'rx', alt: '', link: '/shop/', wide },                                  // no description: keeps the design
+    { slot: 'surgical', alt: 'Gloves', link: 'https://evil.example/', wide },       // off-site link dropped, photo kept
+    { slot: 'members', alt: 'x', wide: { ...wide, src: 'javascript:alert(1)' } },  // bad photo address: keeps the design
+    { slot: '../etc', alt: 'x', wide },
+  ]);
+  assert.deepEqual(Object.keys(b), ['offer', 'surgical']);
+  assert.equal(b.offer.link, 'product:NEB-1');
+  assert.equal(b.offer.phone.width, 1080);
+  assert.equal(b.surgical.link, '');
+  assert.deepEqual(readBanner(null), {});
+  assert.ok(!BANNER_LINK.test('//evil.example') && BANNER_LINK.test('/shop/?cat=surgical-products'));
 });

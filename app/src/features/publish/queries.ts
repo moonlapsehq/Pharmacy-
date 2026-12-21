@@ -14,7 +14,7 @@ export async function publishStatus() {
   const [{ n }] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(a)
-    .where(and(gt(a.at, since), inArray(a.tableName, ['products', 'categories', 'subcategories', 'product_images', 'blog_posts'])));
+    .where(and(gt(a.at, since), inArray(a.tableName, ['products', 'categories', 'subcategories', 'product_images', 'blog_posts', 'banner_slides'])));
   return { connected: !!env.WEBSITE_DEPLOY_HOOK_URL, lastAt: last?.at ?? null, pending: n };
 }
 

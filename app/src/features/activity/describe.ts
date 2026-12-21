@@ -33,6 +33,7 @@ export function describe(r: Row): string {
     return `Updated an access link for ${who}`;
   }
   if (r.tableName === 'blog_posts') return describePost(r.action, before, after);
+  if (r.tableName === 'banner_slides') return describeBanner(before, after);
   if (r.tableName === 'settings' && before && after) {
     const out = [];
     if (Number(before.member_discount_pct) !== Number(after.member_discount_pct)) out.push(`Changed the standard member discount: ${pct(before.member_discount_pct)} → ${pct(after.member_discount_pct)}`);
@@ -65,4 +66,20 @@ function describePost(action: string, before: Record<string, unknown> | null, af
   if (before?.status !== after?.status && STEP[String(after?.status)]) return STEP[String(after?.status)].replace('{p}', p);
   const fields = [...new Set(Object.keys(POST_FIELD).filter((k) => JSON.stringify(before?.[k]) !== JSON.stringify(after?.[k])).map((k) => POST_FIELD[k]))];
   return fields.length ? `Edited ${p} (${fields.join(', ')})` : `Updated ${p}`;
+}
+
+const SCREEN: Record<string, string> = { offer: 'Offer', rx: 'Prescriptions', surgical: 'Surgical products', members: 'Members' };
+
+/** A home banner screen: which photo was added, replaced or removed, never the raw file paths. */
+function describeBanner(before: Record<string, unknown> | null, after: Record<string, unknown> | null) {
+  const screen = `home banner screen "${SCREEN[String((after ?? before)?.slot)] ?? '?'}"`;
+  if (!before || !after) return `Updated the ${screen}`;
+  const out: string[] = [];
+  for (const [col, name] of [['wide_path', 'computer photo'], ['phone_path', 'phone photo']] as const) {
+    if (before[col] === after[col]) continue;
+    out.push(!after[col] ? `removed the ${name}` : before[col] ? `replaced the ${name}` : `added a ${name}`);
+  }
+  if (before.alt !== after.alt) out.push('changed the photo description');
+  if (before.link !== after.link) out.push(`now links to ${String(after.link) || 'nothing'}`);
+  return out.length ? `${screen[0].toUpperCase()}${screen.slice(1)}: ${out.join(', ')}` : `Updated the ${screen}`;
 }

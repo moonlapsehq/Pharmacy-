@@ -39,3 +39,12 @@ test('member discount changes read as sentences', () => {
   assert.equal(describe(row({ tableName: 'categories', before: { name: 'Skin Care', member_discount_pct: null }, after: { name: 'Skin Care', member_discount_pct: '12.00' } })), 'Changed category "Skin Care": member discount: standard → 12%');
   assert.equal(describe(row({ tableName: 'products', before: { name: 'Gauze', discount_eligible: true, member_discount_pct: '8.00' }, after: { name: 'Gauze', discount_eligible: false, member_discount_pct: null } })), 'Changed product "Gauze": member discount: 8% → none');
 });
+
+test('home banner: photos added, replaced and removed in words, never file paths', () => {
+  const slide = { slot: 'offer', wide_path: null, phone_path: null, alt: '', link: '' };
+  const row = (before: object, after: object) => ({ action: 'UPDATE', tableName: 'banner_slides', before, after, subjectName: null });
+  const withPhoto = { ...slide, wide_path: 'banner/offer-wide-1' };
+  assert.equal(describe(row(slide, withPhoto)), 'Home banner screen "Offer": added a computer photo');
+  assert.equal(describe(row(withPhoto, { ...withPhoto, wide_path: 'banner/offer-wide-2', alt: 'Nebulizer offer', link: '/shop/' })), 'Home banner screen "Offer": replaced the computer photo, changed the photo description, now links to /shop/');
+  assert.equal(describe(row(withPhoto, slide)), 'Home banner screen "Offer": removed the computer photo');
+});

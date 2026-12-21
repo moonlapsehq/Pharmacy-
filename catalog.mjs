@@ -20,6 +20,7 @@ function fromSample() {
     CATEGORIES: SAMPLE_CATEGORIES,
     PRODUCTS: [], // products come only from the dashboard
     POSTS: [], // the sample site has no blog: its link and pages appear only with real posts
+    BANNER: {}, // every home banner screen shows the site's own design
   };
 }
 
@@ -61,14 +62,23 @@ async function fromDashboard(url, token) {
       complianceNote: text(p.complianceNote),
       img: httpsUrl(first?.small),
       imgLarge: httpsUrl(first?.large),
+      updatedAt: isoDate(p.updatedAt),
     };
   });
+  // Each product gets its own page at /product/<slug>/, named after the product (the SKU is added only to break a tie).
+  const taken = new Set();
+  for (const p of PRODUCTS) {
+    const base = slugify(p.name) || slugify(p.sku) || 'product';
+    p.slug = taken.has(base) ? `${base}-${slugify(p.sku)}` : base;
+    taken.add(p.slug);
+  }
   // A category added in the dashboard has no artwork: show its first product photo instead.
   for (const c of CATEGORIES) if (!c.image) c.img = PRODUCTS.find((p) => p.category === c.slug && p.img)?.img ?? null;
   if (!PRODUCTS.length) throw new Error('catalog: no published products; not replacing the live site with an empty shop');
-  return { source: `dashboard (${data.generatedAt})`, CATEGORIES, PRODUCTS, POSTS: readPosts(data.posts), MEMBER_PCT: pct(data.memberDiscount?.standardPct) };
+  return { source: `dashboard (${data.generatedAt})`, CATEGORIES, PRODUCTS, POSTS: readPosts(data.posts), BANNER: readBanner(data.banner), MEMBER_PCT: pct(data.memberDiscount?.standardPct) };
 }
 
+export const slugify = (s) => String(s ?? '').normalize('NFKD').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80).replace(/-+$/, '');
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/; // also a folder name in dist/: never anything else
 const isoDate = (v) => (typeof v === 'string' && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : null);
 
@@ -95,4 +105,31 @@ export async function loadCatalog(env = process.env) {
   if (!env.CATALOG_URL) return fromSample();
   if (!env.CATALOG_TOKEN) throw new Error('catalog: CATALOG_URL is set but CATALOG_TOKEN is missing');
   return fromDashboard(env.CATALOG_URL, env.CATALOG_TOKEN);
+}
+
+// The home banner screens, in slide order. Must match the dashboard (app/src/features/banner/slides.ts).
+export const BANNER_SLOTS = ['offer', 'rx', 'surgical', 'members'];
+// Where tapping a banner photo goes: '', a page of this site, 'product:<SKU>' or 'whatsapp'. Never another site.
+export const BANNER_LINK = /^(|whatsapp|product:[A-Za-z0-9._-]{1,40}|\/(?![/\\])[A-Za-z0-9/?=&._-]{0,200})$/;
+const px = (v) => (Number.isInteger(v) && v > 0 && v <= 10000 ? v : null);
+
+/** Screens the pharmacy gave its own photo, by slot. A screen without a photo or description keeps the design. */
+export function readBanner(list) {
+  const out = {};
+  if (!Array.isArray(list)) return out;
+  for (const b of list) {
+    const slot = b?.slot;
+    const alt = text(b?.alt).trim().slice(0, 200);
+    const src = httpsUrl(b?.wide?.src);
+    const src2x = httpsUrl(b?.wide?.src2x);
+    if (!BANNER_SLOTS.includes(slot) || out[slot] || !alt || !src || !src2x) continue;
+    const phone = httpsUrl(b?.phone?.src);
+    out[slot] = {
+      alt,
+      link: typeof b.link === 'string' && BANNER_LINK.test(b.link) ? b.link : '',
+      wide: { src, src2x, width: px(b.wide.width) ?? 2400, height: px(b.wide.height) ?? 1000 },
+      phone: phone ? { src: phone, width: px(b.phone.width) ?? 1080, height: px(b.phone.height) ?? 1280 } : null,
+    };
+  }
+  return out;
 }

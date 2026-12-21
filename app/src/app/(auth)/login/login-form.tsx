@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -10,17 +10,21 @@ import { authClient, reloadAt } from '@/features/auth/auth-client';
 export function LoginForm({ note }: { note?: string }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const sending = useRef(false); // a double press of Enter or the button signs in once
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (sending.current) return;
+    sending.current = true;
     setError(null);
     setBusy(true);
     const form = new FormData(e.currentTarget);
-    const { data, error } = await authClient.signIn.email({
-      email: String(form.get('email')).trim().toLowerCase(),
-      password: String(form.get('password')),
-    });
+    const result = await authClient.signIn
+      .email({ email: String(form.get('email')).trim().toLowerCase(), password: String(form.get('password')) })
+      .catch(() => ({ data: null, error: { status: 0, code: 'NETWORK' } }));
+    const { data, error } = result;
     if (error) {
+      sending.current = false;
       setBusy(false);
       setError(
         error.status === 429
@@ -29,7 +33,9 @@ export function LoginForm({ note }: { note?: string }) {
             ? 'This address can\'t be used to sign in. Open the dashboard from its main link and try again.'
             : error.status === 401 || error.status === 403
               ? 'Wrong email or password, or this account is deactivated.'
-              : 'Could not sign in right now. Try again in a minute.'
+              : error.code === 'NETWORK'
+                ? 'No connection. Check your internet and try again.'
+                : 'Could not sign in right now. Try again in a minute.'
       );
       return;
     }
@@ -62,7 +68,7 @@ export function LoginForm({ note }: { note?: string }) {
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           )}
-          <Button type="submit" disabled={busy}>
+          <Button type="submit" pending={busy}>
             {busy ? 'Signing in…' : 'Sign in'}
           </Button>
           <p className="text-sm text-muted-foreground">Forgot your password? Ask the owner for a new access link.</p>

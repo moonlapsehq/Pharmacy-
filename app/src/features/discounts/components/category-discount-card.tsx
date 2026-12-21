@@ -44,7 +44,7 @@ export function CategoryDiscountCard({ categoryId, pct, standardPct }: { categor
               {error}
             </p>
           )}
-          <Button type="submit" className="justify-self-start" disabled={pending}>
+          <Button type="submit" className="justify-self-start" pending={pending}>
             {pending ? 'Saving…' : 'Save discount'}
           </Button>
         </form>

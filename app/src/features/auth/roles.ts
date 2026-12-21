@@ -20,6 +20,7 @@ export const PERMISSIONS = {
   'blog.write': ['staff', 'pharmacist', 'owner'],
   'blog.publish': ['pharmacist', 'owner'],
   'blog.delete': ['owner'],
+  'banner.edit': ['pharmacist', 'owner'],
 } as const satisfies Record<string, readonly StaffRole[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

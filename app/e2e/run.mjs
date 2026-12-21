@@ -14,7 +14,7 @@ if (process.env.E2E_CONFIRM !== 'yes') {
 }
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
-const ALL = ['staff', 'catalog', 'blog', 'website'];
+const ALL = ['staff', 'catalog', 'blog', 'website', 'banner'];
 const chosen = process.argv.slice(2).length ? process.argv.slice(2) : ALL;
 let failed = 0;
 for (const name of chosen) {

@@ -3,6 +3,7 @@ import { db, t } from '@/db';
 import { env } from '@/lib/env';
 import { bearerOk } from '@/lib/bearer';
 import { productImageUrl } from '@/features/products/photos';
+import { bannerSlides } from '@/features/banner/queries';
 import { getDiscountRules } from '@/features/discounts/queries';
 import { memberDiscountPct } from '@/features/discounts/rules';
 
@@ -55,6 +56,8 @@ export async function GET(req: Request) {
   const slugOf = new Map(cats.map((x) => [x.id, x.slug]));
   const subName = new Map(subs.map((s) => [s.id, s.name]));
 
+  const banner = await bannerSlides();
+
   const body = {
     generatedAt: new Date().toISOString(),
     // The standard rate (for the website's wording); each product carries the rate that applies to it.
@@ -86,11 +89,16 @@ export async function GET(req: Request) {
       usage: r.usage,
       storage: r.storage,
       complianceNote: r.complianceNote,
+      updatedAt: r.updatedAt?.toISOString() ?? null,
       images: images
         .filter((i) => i.productId === r.id)
         .map((i) => ({ small: productImageUrl(env.SUPABASE_URL, i.path, 600), large: productImageUrl(env.SUPABASE_URL, i.path, 1200), width: i.width, height: i.height })),
     })),
     // The body is the editor's JSON (checked on every save); the website renders it with its own allowlist.
+    // Home banner screens with the pharmacy's own photo; the website keeps its design for the rest.
+    banner: banner
+      .filter((x) => x.wide && x.alt.trim())
+      .map((x) => ({ slot: x.slot, alt: x.alt, link: x.link, wide: x.wide, phone: x.phone && { src: x.phone.src, width: x.phone.width, height: x.phone.height } })),
     // Staff names are not sent: only a reviewing pharmacist's name, which the post shows on purpose.
     posts: posts.map((x) => ({
       slug: x.slug,

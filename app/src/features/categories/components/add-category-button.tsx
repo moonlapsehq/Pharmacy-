@@ -45,7 +45,7 @@ export function AddCategoryButton() {
               </p>
             )}
             <DialogFooter>
-              <Button type="submit" disabled={pending}>
+              <Button type="submit" pending={pending}>
                 {pending ? 'Adding…' : 'Add category'}
               </Button>
             </DialogFooter>

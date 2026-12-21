@@ -22,7 +22,7 @@ export class BadImage extends Error {}
  * and re-encodes it as WebP at each size. Re-encoding drops anything hidden in the file and all
  * metadata (EXIF, GPS location).
  */
-export async function makeProductImages(buf: Buffer) {
+export async function makeProductImages(buf: Buffer, sizes: readonly number[] = PRODUCT_IMAGE_SIZES) {
   const kind = sniff(buf);
   if (kind !== 'jpeg' && kind !== 'png' && kind !== 'webp') throw new BadImage('Only JPG, PNG or WebP photos can be used.');
   const input = () => sharp(buf, { limitInputPixels: 50_000_000, failOn: 'error', animated: false });
@@ -34,7 +34,7 @@ export async function makeProductImages(buf: Buffer) {
   }
   if (!meta.width || !meta.height || meta.width < 200 || meta.height < 200) throw new BadImage('The photo is too small. Use one at least 200 × 200 pixels.');
   const out: Record<number, { data: Buffer; width: number; height: number }> = {};
-  for (const size of PRODUCT_IMAGE_SIZES) {
+  for (const size of sizes) {
     const { data, info } = await input()
       .rotate()
       .resize(size, size, { fit: 'inside', withoutEnlargement: true })

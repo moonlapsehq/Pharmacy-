@@ -76,7 +76,7 @@ export function SubcategoryList({ categoryId, categoryName, subcategories }: { c
           }}
         >
           <Input aria-label={`New subcategory in ${categoryName}`} placeholder="New subcategory" value={newName} maxLength={80} required onChange={(e) => setNewName(e.target.value)} />
-          <Button type="submit" variant="outline" disabled={pending}>
+          <Button type="submit" variant="outline" pending={pending}>
             Add
           </Button>
         </form>
