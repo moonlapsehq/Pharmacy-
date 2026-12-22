@@ -29,13 +29,35 @@ export function calculateTotals(items, { isMember = false, discountConfig = DISC
   let excludedSubtotal = 0;
   let hasRxItems = false;
   let hasExcludedItems = false;
+  let hasPricedItems = false;
+  let hasUnpricedItems = false;
 
   const lines = (items || []).map((item) => {
     const qty = Math.max(1, Math.floor(Number(item.qty) || 1));
-    const unitPrice = Math.max(0, Number(item.price) || 0);
-    const lineTotal = unitPrice * qty;
+    const priced = typeof item.price === 'number' && Number.isFinite(item.price) && item.price >= 0;
     const rate = memberRate(item, discountConfig);
     const eligible = rate > 0;
+    if (item.rxRequired) hasRxItems = true;
+
+    if (!priced) {
+      hasUnpricedItems = true;
+      if (!eligible) hasExcludedItems = true;
+      return {
+        ...item,
+        qty,
+        priced: false,
+        unitPrice: null,
+        lineTotal: null,
+        eligible,
+        rate,
+        lineDiscount: 0,
+        finalLineTotal: null,
+      };
+    }
+
+    hasPricedItems = true;
+    const unitPrice = item.price;
+    const lineTotal = unitPrice * qty;
     // Single-pass percentage discount per eligible line; never applied twice.
     const lineDiscount = isMember && eligible ? Math.round(lineTotal * rate) : 0;
     const finalLineTotal = lineTotal - lineDiscount;
@@ -47,11 +69,11 @@ export function calculateTotals(items, { isMember = false, discountConfig = DISC
       excludedSubtotal += lineTotal;
       hasExcludedItems = true;
     }
-    if (item.rxRequired) hasRxItems = true;
 
     return {
       ...item,
       qty,
+      priced: true,
       unitPrice,
       lineTotal,
       eligible,
@@ -76,6 +98,8 @@ export function calculateTotals(items, { isMember = false, discountConfig = DISC
     total,
     hasRxItems,
     hasExcludedItems,
+    hasPricedItems,
+    hasUnpricedItems,
     lines,
   };
 }
@@ -129,6 +153,9 @@ export function buildWhatsAppMessage({
     if (l.rxRequired) tags.push('Rx Required');
     else if (isMember && !l.eligible) tags.push('Discount Excluded');
     const tagText = tags.length ? ` [${tags.join(', ')}]` : '';
+    if (l.priced === false) {
+      return `${idx + 1}. ${l.name} (${l.pack}) x ${l.qty} — Price to be confirmed${tagText}`;
+    }
     return `${idx + 1}. ${l.name} (${l.pack}) x ${l.qty} @ ${money(l.unitPrice)} = ${money(l.lineTotal)}${tagText}`;
   });
 
@@ -169,7 +196,29 @@ export function buildWhatsAppMessage({
   lines.push(...itemLines);
   lines.push('');
 
-  if (isMember) {
+  if (totals.hasUnpricedItems && !totals.hasPricedItems) {
+    lines.push(
+      isMember
+        ? 'Total: Price to be confirmed on WhatsApp (member discount applies on eligible items)'
+        : 'Total: Price to be confirmed on WhatsApp'
+    );
+  } else if (totals.hasUnpricedItems && totals.hasPricedItems) {
+    if (isMember) {
+      lines.push(`Priced Items Subtotal: ${money(totals.subtotal)}`);
+      if (totals.discountAmount > 0) {
+        lines.push(
+          totals.discountRate === null
+            ? `Member Discount: -${money(totals.discountAmount)}`
+            : `Member Discount (${pctLabel(totals.discountRate)} on eligible items): -${money(totals.discountAmount)}`
+        );
+      } else if (totals.hasExcludedItems) {
+        lines.push('Member Discount: Rs. 0 (selected items are excluded under pharmacy compliance rules)');
+      }
+      lines.push(`Priced Items Total: ${money(totals.total)} (+ price of unpriced item(s) to be confirmed on WhatsApp)`);
+    } else {
+      lines.push(`Priced Items Total: ${money(totals.total)} (+ price of unpriced item(s) to be confirmed on WhatsApp)`);
+    }
+  } else if (isMember) {
     lines.push(`Subtotal: ${money(totals.subtotal)}`);
     if (totals.discountAmount > 0) {
       lines.push(

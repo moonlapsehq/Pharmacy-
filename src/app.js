@@ -15,7 +15,7 @@ import {
   whatsAppUrl,
 } from './order.js';
 import { validateRxFile, formatBytes } from './rx.js';
-import { productCard, productMedia, hasPrice, askPriceUrl, productDetail, productUrl } from './card.js';
+import { productCard, productMedia, hasPrice, productDetail, productUrl } from './card.js';
 import {
   getMember,
   isMemberSessionReady,
@@ -95,7 +95,7 @@ function getCart() {
   return saved
     .map((entry) => {
       const prod = PRODUCTS.find((p) => p.sku === entry.sku);
-      return prod && hasPrice(prod) ? { ...prod, qty: Math.max(1, Math.floor(Number(entry.qty) || 1)) } : null;
+      return prod ? { ...prod, qty: Math.max(1, Math.floor(Number(entry.qty) || 1)) } : null;
     })
     .filter(Boolean);
 }
@@ -106,7 +106,7 @@ function saveCart(items) {
 }
 function addToCart(sku, qty = 1) {
   const prod = PRODUCTS.find((p) => p.sku === sku);
-  if (!prod || !hasPrice(prod)) return; // no price yet: asked about on WhatsApp instead
+  if (!prod) return;
   const items = getCart();
   const existing = items.find((i) => i.sku === sku);
   if (existing) existing.qty += Math.max(1, qty);
@@ -301,7 +301,7 @@ function renderDrawer() {
             <a href="${esc(productUrl(l))}" style="font-weight:700;font-size:14px;text-decoration:none;">${esc(l.name)}</a>
             <button type="button" class="btn btn-line btn-sm" data-remove-sku="${esc(l.sku)}" aria-label="Remove ${esc(l.name)}" style="min-height:36px;padding:0 10px;font-size:12px;">Remove</button>
           </div>
-          <div style="font-size:12.5px;color:var(--muted);margin:2px 0 6px;">${esc(l.pack)} · ${money(l.unitPrice)} each ${
+          <div style="font-size:12.5px;color:var(--muted);margin:2px 0 6px;">${esc(l.pack)} · ${l.priced ? `${money(l.unitPrice)} each` : 'Price on WhatsApp'} ${
             l.rxRequired
               ? '<span class="badge badge-rx">Rx</span>'
               : !l.eligible
@@ -314,22 +314,30 @@ function renderDrawer() {
               <span>${l.qty}</span>
               <button type="button" data-cart-step="1" data-sku="${esc(l.sku)}" aria-label="Increase ${esc(l.name)}">+</button>
             </div>
-            <strong class="num">${money(l.finalLineTotal)}</strong>
+            <strong class="num">${l.priced ? money(l.finalLineTotal) : 'Price TBC'}</strong>
           </div>
         </div>
       </div>`
       )
       .join('')}`;
 
-  foot.innerHTML = `
-    <div class="summary-line"><span>Subtotal</span><strong class="num">${money(totals.subtotal)}</strong></div>
+  const footerTotals = totals.hasUnpricedItems && !totals.hasPricedItems
+    ? `<div class="summary-total"><span>Total</span><span>Price on WhatsApp</span></div>
+    <p style="margin:0;font-size:12px;color:var(--muted);">Unpriced item(s) will be priced by Jaimini Pharmacy on WhatsApp.</p>`
+    : `<div class="summary-line"><span>${totals.hasUnpricedItems ? 'Subtotal (priced)' : 'Subtotal'}</span><strong class="num">${money(totals.subtotal)}</strong></div>
     ${
       totals.discountAmount > 0
         ? `<div class="summary-line" style="color:var(--wa);"><span>Member Discount${totals.discountRate ? ` (${pctLabel(totals.discountRate)})` : ''}</span><strong class="num">-${money(totals.discountAmount)}</strong></div>`
         : ''
     }
-    <div class="summary-total"><span>Total</span><span class="num">${money(totals.total)}</span></div>
-    <p style="margin:0;font-size:12px;color:var(--muted);">Initial status: <strong>Pending Confirmation</strong> until verified by Jaimini Pharmacy.</p>
+    <div class="summary-total"><span>Total</span><span class="num">${totals.hasUnpricedItems ? `${money(totals.total)} + TBC` : money(totals.total)}</span></div>
+    <p style="margin:0;font-size:12px;color:var(--muted);">${
+      totals.hasUnpricedItems
+        ? 'Unpriced item(s) will be priced by Jaimini Pharmacy on WhatsApp.'
+        : 'Initial status: <strong>Pending Confirmation</strong> until verified by Jaimini Pharmacy.'
+    }</p>`;
+
+  foot.innerHTML = `${footerTotals}
     <div style="display:grid;gap:8px;">
       <button type="button" class="btn btn-wa btn-full btn-sm" data-wa-checkout>${ic('i-wa')}<span>WhatsApp Checkout</span></button>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
@@ -406,7 +414,7 @@ function bindSearchPair(formId, inputId, boxId) {
           <span class="search-hit-title">${esc(p.name)}</span>
           <span class="search-hit-sub">${esc(catName(p.category))} · ${p.rxRequired ? 'Rx Required' : 'OTC Care'}</span>
         </span>
-        <span class="search-hit-price num">${hasPrice(p) ? money(p.price) : 'Ask price'}</span>
+        <span class="search-hit-price num">${hasPrice(p) ? money(p.price) : 'Price on WhatsApp'}</span>
       </a>`
       )
       .join('');
@@ -555,7 +563,7 @@ function renderCartPage() {
                     <div style="font-size:12.5px;color:var(--muted);">${esc(l.pack)}</div>
                     ${l.rxRequired ? '<span class="badge badge-rx">Rx</span>' : !l.eligible ? '<span class="badge badge-excluded">Excluded</span>' : ''}
                   </td>
-                  <td class="num">${money(l.unitPrice)}</td>
+                  <td class="num">${l.priced ? money(l.unitPrice) : 'On WhatsApp'}</td>
                   <td>
                     <div class="qty-step">
                       <button type="button" data-cart-step="-1" data-sku="${esc(l.sku)}" aria-label="Decrease ${esc(l.name)}">−</button>
@@ -563,7 +571,7 @@ function renderCartPage() {
                       <button type="button" data-cart-step="1" data-sku="${esc(l.sku)}" aria-label="Increase ${esc(l.name)}">+</button>
                     </div>
                   </td>
-                  <td class="num"><strong>${money(l.finalLineTotal)}</strong>${
+                  <td class="num"><strong>${l.priced ? money(l.finalLineTotal) : 'To be confirmed'}</strong>${
                     l.lineDiscount > 0 ? `<div style="font-size:12px;color:var(--wa);">-${money(l.lineDiscount)} member off</div>` : ''
                   }</td>
                   <td><button type="button" class="btn btn-line btn-sm" data-remove-sku="${esc(l.sku)}">Remove</button></td>
@@ -587,15 +595,23 @@ function renderCartPage() {
       </div>
       <div class="summary-box summary-box--sticky">
         <h2 style="margin:0 0 12px;font-size:20px;">Order Summary</h2>
-        <div class="summary-line"><span>Subtotal (${items.reduce((n, i) => n + i.qty, 0)} items)</span><span class="num">${money(totals.subtotal)}</span></div>
+        ${
+          totals.hasUnpricedItems && !totals.hasPricedItems
+            ? `<div class="summary-total"><span>Total Payable</span><span>Price on WhatsApp</span></div>`
+            : `<div class="summary-line"><span>${totals.hasUnpricedItems ? 'Subtotal (priced items)' : `Subtotal (${items.reduce((n, i) => n + i.qty, 0)} items)`}</span><span class="num">${money(totals.subtotal)}</span></div>
         <div class="summary-line"><span>Eligible for Member Discount</span><span class="num">${money(totals.eligibleSubtotal)}</span></div>
         ${
           totals.discountAmount > 0
             ? `<div class="summary-line" style="color:var(--wa);"><span>Member Discount${totals.discountRate ? ` (${pctLabel(totals.discountRate)})` : ''}</span><strong class="num">-${money(totals.discountAmount)}</strong></div>`
             : `<div class="summary-line" style="color:var(--muted);"><span>Member Discount</span><span>${memberActive ? 'Rs. 0 (excluded items)' : 'Guest (0%)'}</span></div>`
         }
-        <div class="summary-total"><span>Total Payable</span><span class="num">${money(totals.total)}</span></div>
-        <p style="font-size:13px;color:var(--muted);margin:10px 0 16px;">Initial status: <strong>Pending Confirmation</strong> until verified by Jaimini Pharmacy.</p>
+        <div class="summary-total"><span>Total Payable</span><span class="num">${totals.hasUnpricedItems ? `${money(totals.total)} + TBC` : money(totals.total)}</span></div>`
+        }
+        <p style="font-size:13px;color:var(--muted);margin:10px 0 16px;">${
+          totals.hasUnpricedItems
+            ? 'Unpriced item(s) will be priced by Jaimini Pharmacy on WhatsApp.'
+            : 'Initial status: <strong>Pending Confirmation</strong> until verified by Jaimini Pharmacy.'
+        }</p>
         <div style="display:grid;gap:8px;">
           <button type="button" class="btn btn-wa btn-full" data-wa-checkout>${ic('i-wa')}<span>WhatsApp Checkout</span></button>
           <a class="btn btn-line btn-full btn-sm" href="/checkout/">Review order &amp; delivery details</a>
@@ -626,11 +642,14 @@ function recordLocalOrder({ orderRef, member, customer, totals, rxSummary }) {
     subtotal: totals.subtotal,
     discountAmount: totals.discountAmount,
     total: totals.total,
+    hasPricedItems: totals.hasPricedItems,
+    hasUnpricedItems: totals.hasUnpricedItems,
     items: totals.lines.map((l) => ({
       sku: l.sku,
       name: l.name,
       pack: l.pack,
       qty: l.qty,
+      priced: l.priced,
       unitPrice: l.unitPrice,
       lineTotal: l.finalLineTotal,
     })),
@@ -965,7 +984,7 @@ function refreshCheckoutSummary() {
         .map(
           (l) => `<li style="display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--ice);padding-bottom:10px;font-size:14px;">
             <span><strong>${esc(l.name)}</strong> <span style="color:var(--muted);">(${esc(l.pack)}) × ${l.qty}</span></span>
-            <strong class="num">${money(l.lineTotal)}</strong>
+            <strong class="num">${l.priced ? money(l.lineTotal) : 'Price on WhatsApp'}</strong>
           </li>`
         )
         .join('')}
@@ -973,13 +992,22 @@ function refreshCheckoutSummary() {
   }
 
   totalsBox.innerHTML = `
-    <div class="summary-line"><span>Subtotal</span><span class="num">${money(totals.subtotal)}</span></div>
+    ${
+      totals.hasUnpricedItems && !totals.hasPricedItems
+        ? `<div class="summary-total"><span>${memberActive ? 'Final Total' : 'Total'}</span><span>Price on WhatsApp</span></div>`
+        : `<div class="summary-line"><span>${totals.hasUnpricedItems ? 'Subtotal (priced)' : 'Subtotal'}</span><span class="num">${money(totals.subtotal)}</span></div>
     ${
       memberActive && totals.discountAmount > 0
         ? `<div class="summary-line" style="color:var(--wa);"><span>Member Discount${totals.discountRate ? ` (${pctLabel(totals.discountRate)})` : ''}</span><strong class="num">-${money(totals.discountAmount)}</strong></div>`
         : ''
     }
-    <div class="summary-total"><span>${memberActive ? 'Final Total' : 'Total'}</span><span class="num">${money(totals.total)}</span></div>
+    <div class="summary-total"><span>${memberActive ? 'Final Total' : 'Total'}</span><span class="num">${totals.hasUnpricedItems ? `${money(totals.total)} + TBC` : money(totals.total)}</span></div>`
+    }
+    ${
+      totals.hasUnpricedItems
+        ? `<div class="alert alert-info" style="margin-top:8px;font-size:13px;">Unpriced item(s) will be priced by Jaimini Pharmacy on WhatsApp.</div>`
+        : ''
+    }
     ${
       totals.hasRxItems
         ? `<div class="alert alert-warn" style="margin-top:8px;font-size:13px;">Your order includes a prescription-only item. Please provide a valid doctor's prescription for verification.</div>`
@@ -1244,7 +1272,13 @@ function renderAuthPages() {
                           <td class="mono"><strong>#${esc(o.orderRef)}</strong></td>
                           <td><span class="badge badge-rx">${esc(o.status)}</span></td>
                           <td>${o.items.length} item(s)</td>
-                          <td class="num"><strong>${money(o.total)}</strong></td>
+                          <td class="num"><strong>${
+                            o.hasUnpricedItems && o.hasPricedItems === false
+                              ? 'Price TBC'
+                              : o.hasUnpricedItems
+                              ? `${money(o.total)} + TBC`
+                              : money(o.total)
+                          }</strong></td>
                           <td><button type="button" class="btn btn-line btn-sm" data-view-order="${idx}">Details</button></td>
                         </tr>`
                         )
@@ -1348,10 +1382,16 @@ function renderAuthPages() {
           <div class="table-wrap"><table class="data-table" style="min-width:100%;">
             <thead><tr><th>Item</th><th>Qty</th><th>Total</th></tr></thead>
             <tbody>${order.items
-              .map((i) => `<tr><td>${esc(i.name)}</td><td class="num">${i.qty}</td><td class="num">${money(i.lineTotal)}</td></tr>`)
+              .map((i) => `<tr><td>${esc(i.name)}</td><td class="num">${i.qty}</td><td class="num">${i.priced === false || i.lineTotal == null ? 'Price TBC' : money(i.lineTotal)}</td></tr>`)
               .join('')}</tbody>
           </table></div>
-          <p style="margin:12px 0 0;font-weight:700;text-align:right;">Final Total: ${money(order.total)}</p>
+          <p style="margin:12px 0 0;font-weight:700;text-align:right;">Final Total: ${
+            order.hasUnpricedItems && order.hasPricedItems === false
+              ? 'Price on WhatsApp'
+              : order.hasUnpricedItems
+              ? `${money(order.total)} + TBC`
+              : money(order.total)
+          }</p>
         `;
         dlg.showModal();
       });

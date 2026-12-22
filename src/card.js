@@ -1,7 +1,7 @@
 // Product card, shared by the static build (build.mjs) and the live shelves (app.js).
 import { money, memberRate, pctLabel, whatsAppUrl } from './order.js';
 
-/** A product without a price is asked about on WhatsApp instead of added to the cart. */
+/** Whether the product currently has a numeric selling price set in the dashboard. */
 export const hasPrice = (p) => typeof p.price === 'number';
 /** Each product has its own page; the query form is only a fallback for a product without a slug. */
 export const productUrl = (p) => (p.slug ? `/product/${p.slug}/` : `/product/?sku=${encodeURIComponent(p.sku)}`);
@@ -34,16 +34,18 @@ export function productCard(p, { memberActive = false, qty = 0 } = {}) {
   else if (!eligible) badge = '<span class="badge badge-excluded prod-tag">Regulated</span>';
 
   const member = !priced
-    ? `<p class="prod-member">Price on WhatsApp</p>`
+    ? !eligible
+      ? `<p class="prod-member prod-member--excl">${p.rxRequired ? 'Prescription required' : 'No member discount'}</p>`
+      : memberActive
+      ? `<p class="prod-member">Member ${pctLabel(rate)} on confirmed price</p>`
+      : `<p class="prod-member">Member ${pctLabel(rate)} discount eligible</p>`
     : !eligible
     ? `<p class="prod-member prod-member--excl">${p.rxRequired ? 'Prescription required' : 'No member discount'}</p>`
     : memberActive
     ? `<p class="prod-member">Member ${pctLabel(rate)} applied</p>`
     : `<p class="prod-member">Members <b class="num">${money(memberPrice)}</b></p>`;
 
-  const action = !priced
-    ? `<a class="btn-add-cart" href="${esc(askPriceUrl(p))}" target="_blank" rel="noopener" aria-label="Ask the price of ${name} on WhatsApp"><span aria-hidden="true">?</span>Ask</a>`
-    : qty > 0
+  const action = qty > 0
     ? `<div class="card-stepper" role="group" aria-label="Quantity in cart for ${name}">
         <button type="button" data-cart-step="-1" data-sku="${esc(p.sku)}" aria-label="Decrease ${name}">−</button>
         <span class="num">${qty}<span class="sr-only"> in cart</span></span>
@@ -67,7 +69,7 @@ export function productCard(p, { memberActive = false, qty = 0 } = {}) {
         ${priced
           ? `<span class="prod-price num">${money(memberActive && eligible ? memberPrice : p.price)}</span>
         ${p.mrp && p.mrp > p.price ? `<s class="prod-mrp num">${money(p.mrp)}</s>` : ''}`
-          : '<span class="prod-price prod-price--ask">Ask the price</span>'}
+          : '<span class="prod-price prod-price--ask">Price on WhatsApp</span>'}
       </p>
       ${member}
     </div>
@@ -115,17 +117,23 @@ export function productDetail(p, { memberActive = false, categoryName = '' } = {
             }
           </p>
         </div>` : `<div class="summary-box" style="margin-bottom:18px;">
-          <p style="margin:0;font-size:20px;font-weight:700;">Ask the price on WhatsApp</p>
-          <p style="margin:6px 0 0;font-size:13.5px;color:var(--muted);">Send us a message and we reply with today's price.</p>
+          <p style="margin:0;font-size:20px;font-weight:700;">Price confirmed on WhatsApp</p>
+          <p style="margin:6px 0 0;font-size:13.5px;color:var(--muted);">Add to cart and checkout — Jaimini Pharmacy will reply with today's price on WhatsApp${
+            eligible
+              ? memberActive
+                ? `, with your ${pctLabel(rate)} member discount applied.`
+                : `. Sign in for ${pctLabel(rate)} member discount.`
+              : '.'
+          }</p>
         </div>`}
 
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:20px;" data-sku="${esc(p.sku)}">
-          ${priced ? `<div class="qty-step">
+          <div class="qty-step">
             <button type="button" data-card-step="-1" aria-label="Decrease quantity">−</button>
             <span data-card-qty>1</span>
             <button type="button" data-card-step="1" aria-label="Increase quantity">+</button>
           </div>
-          <button type="button" class="btn btn-primary" data-add-sku="${esc(p.sku)}" data-open-drawer>Add to Cart</button>` : `<a class="btn btn-primary" href="${esc(askPriceUrl(p))}" target="_blank" rel="noopener">Ask the price on WhatsApp</a>`}
+          <button type="button" class="btn btn-primary" data-add-sku="${esc(p.sku)}" data-open-drawer>Add to Cart</button>
           ${p.rxRequired ? '<a class="btn btn-line" href="/prescription/">Upload Prescription</a>' : ''}
         </div>
 

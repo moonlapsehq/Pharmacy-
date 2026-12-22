@@ -728,7 +728,7 @@ const productPage = (p) => {
   const cat = CATEGORIES.find((c) => c.slug === p.category);
   const crumbs = [['Home', '/'], ['Shop', '/shop/'], ...(cat ? [[cat.name, `/shop/?cat=${encodeURIComponent(cat.slug)}`]] : []), [p.name, url]];
   // Name and price first, so they survive when search results cut the description short.
-  const lead = hasPrice(p) ? `${p.name}, Rs. ${p.price.toLocaleString('en-IN')} at ${SITE.titleCaseName}, Pokhara.` : `${p.name} at ${SITE.titleCaseName}, Pokhara. Ask the price on WhatsApp.`;
+  const lead = hasPrice(p) ? `${p.name}, Rs. ${p.price.toLocaleString('en-IN')} at ${SITE.titleCaseName}, Pokhara.` : `${p.name} at ${SITE.titleCaseName}, Pokhara. Add to cart and confirm the price on WhatsApp.`;
   const description = clip(`${lead} ${p.shortDesc || (p.pack ? `Pack: ${p.pack}.` : 'Order online and confirm on WhatsApp.')}`.replace(/\s+/g, ' '), 158);
   const related = relatedTo(p);
   const productLd = {

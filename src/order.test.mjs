@@ -149,3 +149,76 @@ test('a product rate set in the dashboard wins over the sample config, line by l
   const same = calculateTotals([items[0], { ...items[1], memberDiscountPct: 20 }], { isMember: true });
   assert.equal(same.discountRate, 0.2);
 });
+
+test('unpriced-only cart lists Price to be confirmed (never Rs. 0) for both Member and Non-Member', () => {
+  const unpriced = { sku: 'T-ASK', name: 'Digital Blood Pressure Monitor', pack: '1 box', category: 'medical-devices', price: null, rxRequired: false, discountEligible: true };
+
+  const memberTotals = calculateTotals([{ ...unpriced, qty: 2 }], { isMember: true, discountConfig: DISCOUNT_CONFIG });
+  assert.equal(memberTotals.hasPricedItems, false);
+  assert.equal(memberTotals.hasUnpricedItems, true);
+  assert.equal(memberTotals.lines[0].priced, false);
+  assert.equal(memberTotals.lines[0].unitPrice, null);
+  assert.equal(memberTotals.lines[0].lineTotal, null);
+  assert.equal(memberTotals.subtotal, 0);
+
+  const memberMsg = buildWhatsAppMessage({
+    orderRef: 'JP-20261222-1111',
+    customer: { name: 'Sita Gurung', email: 'sita@example.com', mobile: '9846012345' },
+    totals: memberTotals,
+    isMember: true,
+  });
+  assert.match(memberMsg, /Customer Type: Member/);
+  assert.match(memberMsg, /Sita Gurung/);
+  assert.match(memberMsg, /sita@example\.com/);
+  assert.match(memberMsg, /9846012345/);
+  assert.match(memberMsg, /Digital Blood Pressure Monitor \(1 box\) x 2 — Price to be confirmed/);
+  assert.match(memberMsg, /Total: Price to be confirmed on WhatsApp \(member discount applies on eligible items\)/);
+  assert.doesNotMatch(memberMsg, /Rs\. 0/);
+
+  const guestTotals = calculateTotals([{ ...unpriced, qty: 1 }], { isMember: false, discountConfig: DISCOUNT_CONFIG });
+  const guestMsg = buildWhatsAppMessage({
+    orderRef: 'JP-20261222-2222',
+    customer: null,
+    totals: guestTotals,
+    isMember: false,
+  });
+  assert.match(guestMsg, /Customer Type: Non-Member \(Guest\)/);
+  assert.match(guestMsg, /Digital Blood Pressure Monitor \(1 box\) x 1 — Price to be confirmed/);
+  assert.match(guestMsg, /Total: Price to be confirmed on WhatsApp$/m);
+  assert.doesNotMatch(guestMsg, /Member Details:/);
+  assert.doesNotMatch(guestMsg, /Rs\. 0/);
+});
+
+test('mixed priced and unpriced cart computes totals only on priced items and flags unpriced item', () => {
+  const unpriced = { sku: 'T-ASK', name: 'Digital Blood Pressure Monitor', pack: '1 box', category: 'medical-devices', price: null, rxRequired: false, discountEligible: true };
+
+  const memberTotals = calculateTotals([{ ...neb, qty: 1 }, { ...unpriced, qty: 2 }], { isMember: true, discountConfig: DISCOUNT_CONFIG });
+  assert.equal(memberTotals.hasPricedItems, true);
+  assert.equal(memberTotals.hasUnpricedItems, true);
+  assert.equal(memberTotals.subtotal, 700);
+  assert.equal(memberTotals.discountAmount, 35);
+  assert.equal(memberTotals.total, 665);
+
+  const memberMsg = buildWhatsAppMessage({
+    orderRef: 'JP-20261222-3333',
+    customer: { name: 'Sita Gurung', email: 'sita@example.com', mobile: '9846012345' },
+    totals: memberTotals,
+    isMember: true,
+  });
+  assert.match(memberMsg, /Portable Nebulizer Machine \(1 machine\) x 1 @ Rs\. 700 = Rs\. 700/);
+  assert.match(memberMsg, /Digital Blood Pressure Monitor \(1 box\) x 2 — Price to be confirmed/);
+  assert.match(memberMsg, /Priced Items Subtotal: Rs\. 700/);
+  assert.match(memberMsg, /Member Discount \(5% on eligible items\): -Rs\. 35/);
+  assert.match(memberMsg, /Priced Items Total: Rs\. 665 \(\+ price of unpriced item\(s\) to be confirmed on WhatsApp\)/);
+
+  const guestTotals = calculateTotals([{ ...neb, qty: 1 }, { ...unpriced, qty: 2 }], { isMember: false, discountConfig: DISCOUNT_CONFIG });
+  const guestMsg = buildWhatsAppMessage({
+    orderRef: 'JP-20261222-4444',
+    customer: null,
+    totals: guestTotals,
+    isMember: false,
+  });
+  assert.match(guestMsg, /Customer Type: Non-Member \(Guest\)/);
+  assert.match(guestMsg, /Priced Items Total: Rs\. 700 \(\+ price of unpriced item\(s\) to be confirmed on WhatsApp\)/);
+  assert.doesNotMatch(guestMsg, /Member Details:/);
+});
