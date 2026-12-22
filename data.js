@@ -121,15 +121,15 @@ export const SERVICES = [
 export const FAQ = [
   {
     q: 'How does ordering through WhatsApp work on Jaimini Pharmacy?',
-    a: 'Add your items to the Dispensing Order Slip, enter your name, mobile number, and delivery or store pickup preference on the Checkout page, and click Send Order on WhatsApp. Your structured order summary opens directly in WhatsApp (+9779867887979) so you review and tap Send yourself.',
+    a: 'Add your items to your cart and click WhatsApp Checkout. Members automatically send their verified name, email, mobile number, and discount while their order is saved in My Account for pharmacist approval. Guests send only their selected products and prices — no account or form required.',
   },
   {
     q: 'Is my order confirmed immediately when I submit it?',
-    a: 'No. Every order starts with the status Pending Confirmation. A licensed pharmacist at Jaimini Pharmacy verifies stock availability, pricing, and any required prescriptions before confirming dispatch or store pickup.',
+    a: 'No. Every order starts with the status Pending Confirmation. A licensed pharmacist at Jaimini Pharmacy verifies stock availability, final pricing (including any unpriced items), and required prescriptions before marking a member order Approved.',
   },
   {
-    q: 'How does the proposed 5% Member Discount work?',
-    a: 'Registered and logged-in members receive the proposed 5% discount automatically on eligible wellness, surgical, skincare, orthopedic, and medical device items. The discount is never applied twice. Prescription-only medicines and regulated infant nutrition products are excluded in accordance with Nepalese pharmaceutical regulations, and final discount settings remain subject to owner approval.',
+    q: 'How does the 5% Member Discount work?',
+    a: 'Registered and logged-in members receive the 5% discount automatically on eligible wellness, surgical, skincare, orthopedic, and medical device items. The discount is never applied twice. Prescription-only medicines and regulated infant nutrition products are excluded in accordance with Nepalese pharmaceutical regulations.',
   },
   {
     q: 'Can I place an order as a guest without creating an account?',
@@ -148,33 +148,46 @@ export const FAQ = [
 export const POLICIES = {
   privacy: {
     title: 'Privacy Policy',
-    updated: '2026',
+    updated: 'December 2026',
+    summary: 'We collect only the details needed to verify your membership, fulfill pharmacy orders safely, and review prescriptions privately. We never sell your personal or health data.',
     sections: [
       {
         heading: '1. Information We Collect',
-        body: 'When you register an account, request a pharmacy order, or submit a prescription inquiry, Jaimini Pharmacy collects only the details needed to verify and fulfill your request: full name, mobile number, optional email address, delivery or pickup preference, order notes, and uploaded prescription documents.',
+        body: 'When you create a member account on Jaimini Pharmacy, we collect your full name, email address, mobile number, password (stored strictly as a cryptographic scrypt hash), and any default delivery address you choose to save. When you check out as a Guest (non-member), no personal account details are stored on our servers — your WhatsApp message contains only your selected products and prices. For prescription inquiries, we collect only the details and documents needed for pharmacist review.',
       },
       {
-        heading: '2. Private Prescription Storage & Zero Public Links',
+        heading: '2. Member Accounts, Passwords & 30-Day Rolling Sessions',
+        body: 'Your password is never stored in plain text or visible to pharmacy staff. When you sign up or sign in, we issue an HttpOnly, SameSite-protected session cookie storing only a hashed token reference on our server. Your session stays active for 30 days and renews automatically when you revisit within 30 days; if you are inactive for more than 30 days, you simply sign in again. If you forget your password, authorized pharmacy staff can issue a one-time 24-hour reset link upon request.',
+      },
+      {
+        heading: '3. WhatsApp Orders & Member Order History',
+        body: 'When signed-in members place an order, we record the order items, server-verified prices, eligible member discounts, fulfillment preference, and status (Pending Confirmation, Approved, Completed, or Cancelled) inside your Member Account so pharmacy staff can verify membership and approve the order before dispatch. We do not collect or store credit card, debit card, or banking credentials on this website.',
+      },
+      {
+        heading: '4. Private Prescription Storage & Zero Public Links',
         body: 'Uploaded prescriptions (JPG, JPEG, PNG, or PDF up to 10 MB) are validated by file extension and MIME type and stored privately. Prescription files are never exposed through publicly accessible media URLs and are never pasted as downloadable links inside WhatsApp messages. Only authorized Jaimini Pharmacy personnel can inspect prescription documents inside the administrative dashboard.',
       },
       {
-        heading: '3. Human-Only Verification',
-        body: 'Jaimini Pharmacy does not run automated AI prescription approval, diagnosis, or automated medicine substitution. Every prescription is reviewed directly by qualified pharmacy staff in compliance with Department of Drug Administration (DDA) standards.',
+        heading: '5. Human-Only Pharmacist Verification & DDA Compliance',
+        body: 'Jaimini Pharmacy does not run automated AI prescription approval, diagnosis, or automated medicine substitution. Every prescription and member order is reviewed directly by qualified pharmacy staff in compliance with Department of Drug Administration (DDA) standards.',
       },
       {
-        heading: '4. Retention, Deletion & Contact',
-        body: 'Prescription records and customer details are retained solely for healthcare compliance, dispensing verification, and customer support. To request account updates or prescription record deletion, contact Grievance Officer Prakash Thapa at +977 9867887979 or jaiminipharmacy@gmail.com.',
+        heading: '6. Data Security, Access Controls & No Third-Party Selling',
+        body: 'We protect your data using HTTPS encryption, role-based staff permissions, rate limiting against abuse, activity logging, and isolated database access policies. We never sell, rent, or trade your personal details, order history, or health information to advertisers or third-party data brokers.',
+      },
+      {
+        heading: '7. Your Rights, Retention & Grievance Contact',
+        body: 'You can view and update your member profile details, change your password, or log out anytime from My Account. Prescription records and member order history are retained solely for healthcare compliance, dispensing verification, and customer support. To request account deactivation, a password reset link, or deletion of your personal data, contact Grievance Officer Prakash Thapa at +977 9867887979 or jaiminipharmacy@gmail.com.',
       },
     ],
   },
   terms: {
     title: 'Terms and Conditions',
-    updated: '2026',
+    updated: 'December 2026',
     sections: [
       {
         heading: '1. Order Status & Pharmacy Verification',
-        body: 'All orders submitted through the Jaimini Pharmacy website and WhatsApp (+9779867887979) carry an initial status of Pending Confirmation. Submission does not constitute binding acceptance; an order is confirmed only after Jaimini Pharmacy verifies product availability, final pricing, and applicable legal or prescription requirements.',
+        body: 'All orders submitted through the Jaimini Pharmacy website and WhatsApp (+9779867887979) carry an initial status of Pending Confirmation. Submission does not constitute binding acceptance; an order is confirmed and approved only after Jaimini Pharmacy verifies membership (for member orders), product availability, final pricing, and applicable legal or prescription requirements.',
       },
       {
         heading: '2. Regulated & Prescription Medicines',
@@ -182,7 +195,7 @@ export const POLICIES = {
       },
       {
         heading: '3. Member Discounts & Pricing',
-        body: 'Registered member discounts (proposed at 5% on eligible products) apply strictly once per eligible line item and exclude restricted categories such as prescription-only medicines and regulated infant nutrition. All prices are in Nepalese Rupees (NPR) and remain subject to Nepalese pharmaceutical pricing regulations.',
+        body: 'Registered member discounts (5% standard rate on eligible products, or any product/category rate set by the pharmacy) apply strictly once per eligible line item and exclude restricted categories such as prescription-only medicines and regulated infant nutrition. All prices are in Nepalese Rupees (NPR) and remain subject to Nepalese pharmaceutical pricing regulations.',
       },
       {
         heading: '4. Business Registration & Jurisdiction',

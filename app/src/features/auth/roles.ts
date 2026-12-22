@@ -22,6 +22,7 @@ export const PERMISSIONS = {
   'blog.delete': ['owner'],
   'banner.edit': ['pharmacist', 'owner'],
   'members.view': ['staff', 'pharmacist', 'owner'],
+  'members.orders': ['staff', 'pharmacist', 'owner'],
   'members.manage': ['pharmacist', 'owner'],
 } as const satisfies Record<string, readonly StaffRole[]>;
 

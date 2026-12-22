@@ -29,8 +29,8 @@ export default async function MembersPage({ searchParams }: PageProps<'/members'
       <StatStrip
         stats={[
           { label: 'Total members', value: stats.total, href: '/members' },
-          { label: 'Active accounts', value: stats.active, href: '/members?status=active' },
           { label: 'Signed in (30d)', value: stats.signedIn, href: '/members?session=signed-in' },
+          { label: 'Pending orders', value: stats.pendingOrders, href: '/members?orders=pending' },
           { label: 'Joined last 30 days', value: stats.joined30d, href: '/members?sort=newest' },
         ]}
       />
@@ -51,6 +51,8 @@ export default async function MembersPage({ searchParams }: PageProps<'/members'
           lastSeenAt: r.lastSeenAt?.toISOString() ?? null,
           sessionExpiresAt: r.sessionExpiresAt?.toISOString() ?? null,
           activeSessions: r.activeSessions,
+          orderCount: r.orderCount,
+          pendingOrders: r.pendingOrders,
         }))}
       />
       <Pagination

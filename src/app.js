@@ -27,6 +27,8 @@ import {
   updateMemberProfile,
   changeMemberPassword,
   resetMemberPassword,
+  fetchMemberOrders,
+  createMemberOrder,
 } from './member.js';
 
 const STORAGE = {
@@ -666,13 +668,36 @@ function openWhatsApp(url) {
   if (!w) window.location.href = url;
 }
 
+const orderTimeFmt = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Kathmandu',
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+const STATUS_CLASS = {
+  pending: 'badge-pending',
+  approved: 'badge-approved',
+  completed: 'badge-completed',
+  cancelled: 'badge-cancelled',
+};
+
+const formatOrderTotal = (o) =>
+  o.hasUnpricedItems && o.hasPricedItems === false
+    ? 'Price TBC'
+    : o.hasUnpricedItems
+    ? `${money(o.total)} + TBC`
+    : money(o.total);
+
 async function triggerDirectWhatsAppCheckout(btn) {
   const items = getCart();
   if (!items.length) {
     window.location.href = '/shop/';
     return;
   }
-  const send = () => {
+  const send = async () => {
     const member = getMember();
     const memberActive = Boolean(member);
     const totals = calculateTotals(items, { isMember: memberActive, discountConfig: DISCOUNT_CONFIG });
@@ -684,19 +709,43 @@ async function triggerDirectWhatsAppCheckout(btn) {
     const customer = memberActive
       ? { name: member.name, email: member.email, mobile: member.phone, address: member.address || '' }
       : null;
+
+    let finalOrderRef = refObj.orderRef;
+    // Save to DB strictly for signed-in members so Admin can verify and approve inside /members/[id].
+    if (memberActive) {
+      setBtnLoading(btn, true);
+      try {
+        const res = await createMemberOrder({
+          orderRef: refObj.orderRef,
+          items: items.map((i) => ({ sku: i.sku, qty: i.qty })),
+          fulfillment: 'whatsapp',
+          address: member.address || undefined,
+          name: member.name,
+          email: member.email,
+          phone: member.phone,
+        });
+        if (res.ok && res.data?.order?.orderRef) {
+          finalOrderRef = res.data.order.orderRef;
+          writeJson(sessionStorage, STORAGE.orderRefSession, { ...refObj, orderRef: finalOrderRef });
+        }
+      } finally {
+        setBtnLoading(btn, false);
+      }
+      recordLocalOrder({ orderRef: finalOrderRef, member, customer, totals, rxSummary: null });
+    }
+
     const message = buildWhatsAppMessage({
-      orderRef: refObj.orderRef,
+      orderRef: finalOrderRef,
       customer,
       totals,
       isMember: memberActive,
       rxSummary: null,
     });
-    recordLocalOrder({ orderRef: refObj.orderRef, member, customer, totals, rxSummary: null });
     openWhatsApp(whatsAppUrl(message));
   };
 
   if (isMemberSessionReady()) {
-    send();
+    await send();
     return;
   }
   setBtnLoading(btn, true);
@@ -705,7 +754,7 @@ async function triggerDirectWhatsAppCheckout(btn) {
   } finally {
     setBtnLoading(btn, false);
   }
-  send();
+  await send();
 }
 
 function renderCheckoutPage() {
@@ -1017,12 +1066,13 @@ function refreshCheckoutSummary() {
   preview.textContent = message;
 }
 
-function handleCheckoutSubmit() {
+async function handleCheckoutSubmit() {
   const errBox = document.getElementById('co-form-err');
   const statusBox = document.getElementById('co-submit-status');
+  const submitBtn = document.getElementById('co-submit-wa');
   if (errBox) errBox.hidden = true;
 
-  const { member, memberActive, totals, customer, orderRef, message, rxSummary } = getCheckoutPayload();
+  const { items, member, memberActive, totals, customer, orderRef, rxSummary } = getCheckoutPayload();
   if (memberActive && errBox) {
     if (!customer.name.trim()) {
       errBox.textContent = 'Please enter your Full Name.';
@@ -1038,14 +1088,45 @@ function handleCheckoutSubmit() {
     }
   }
 
-  recordLocalOrder({ orderRef, member, customer, totals, rxSummary });
+  let finalOrderRef = orderRef;
+  if (memberActive) {
+    setBtnLoading(submitBtn, true);
+    try {
+      const res = await createMemberOrder({
+        orderRef,
+        items: items.map((i) => ({ sku: i.sku, qty: i.qty })),
+        fulfillment: customer.fulfillment === 'pickup' ? 'pickup' : customer.fulfillment === 'delivery' ? 'delivery' : 'whatsapp',
+        address: customer.address || undefined,
+        notes: customer.notes || undefined,
+        name: customer.name,
+        email: customer.email || undefined,
+        phone: customer.mobile,
+      });
+      if (res.ok && res.data?.order?.orderRef) {
+        finalOrderRef = res.data.order.orderRef;
+        const fp = cartFingerprint(items, true, customer.fulfillment);
+        writeJson(sessionStorage, STORAGE.orderRefSession, { orderRef: finalOrderRef, fingerprint: fp, reused: true });
+      }
+    } finally {
+      setBtnLoading(submitBtn, false);
+    }
+    recordLocalOrder({ orderRef: finalOrderRef, member, customer, totals, rxSummary });
+  }
+
+  const finalMessage = buildWhatsAppMessage({
+    orderRef: finalOrderRef,
+    customer,
+    totals,
+    isMember: memberActive,
+    rxSummary,
+  });
 
   if (memberActive && rxSummary) {
     const rxLogs = readJson(localStorage, STORAGE.rx, []);
-    if (!rxLogs.some((r) => r.orderRef === orderRef)) {
+    if (!rxLogs.some((r) => r.orderRef === finalOrderRef)) {
       rxLogs.unshift({
         id: `RX-${Date.now().toString().slice(-6)}`,
-        orderRef,
+        orderRef: finalOrderRef,
         name: customer.name,
         mobile: customer.mobile,
         files: rxSummary.filenames,
@@ -1056,9 +1137,9 @@ function handleCheckoutSubmit() {
     }
   }
 
-  const url = whatsAppUrl(message);
+  const url = whatsAppUrl(finalMessage);
   if (statusBox) {
-    statusBox.innerHTML = `Order <strong>#${esc(orderRef)}</strong> ready with status <strong>Pending Confirmation</strong>. <a href="${esc(
+    statusBox.innerHTML = `Order <strong>#${esc(finalOrderRef)}</strong> ready with status <strong>Pending Confirmation</strong>. <a href="${esc(
       url
     )}" target="_blank" rel="noopener" style="font-weight:700;color:var(--wa);">Open WhatsApp again →</a>`;
     statusBox.hidden = false;
@@ -1212,111 +1293,306 @@ function renderAuthPages() {
       return;
     }
 
-    const orders = readJson(localStorage, STORAGE.orders, []);
+    const activeTab = accRoot.dataset.tab || 'orders';
     const rxList = readJson(localStorage, STORAGE.rx, []);
+    const initials = member.name
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((s) => s.charAt(0).toUpperCase())
+      .join('') || 'M';
+    const joinedLine = member.createdAt ? `Member since ${sessionDayFmt.format(new Date(member.createdAt))}` : 'Verified Member';
     const sessionLine = member.sessionExpiresAt
-      ? `Signed in until ${sessionDayFmt.format(new Date(member.sessionExpiresAt))} (renews automatically on visits)`
+      ? `Signed in until ${sessionDayFmt.format(new Date(member.sessionExpiresAt))}`
       : '30-day rolling session active';
 
     accRoot.innerHTML = `
-      <div class="checkout-grid">
-        <div style="display:grid;gap:20px;">
-          <div class="policy-card">
-            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;">
+      <div class="acct-hub">
+        <section class="acct-hero">
+          <div class="acct-hero-top">
+            <div class="acct-id">
+              <span class="acct-avatar" aria-hidden="true">${esc(initials)}</span>
               <div>
-                <span class="badge badge-offer">Member Account · ${PCT} Off Eligible Items</span>
-                <h2 style="margin:6px 0 0;">Welcome, ${esc(member.name)}</h2>
-                <p style="margin:4px 0 0;font-size:13px;color:var(--muted);">${esc(sessionLine)}</p>
+                <span class="acct-hero-badge">Verified Member · ${PCT} Off Eligible Items</span>
+                <h2>Welcome back, ${esc(member.name)}</h2>
+                <div class="acct-meta-chips">
+                  <span>${esc(member.email)}</span>
+                  <span aria-hidden="true">·</span>
+                  <span class="num">${esc(member.phone)}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>${esc(joinedLine)}</span>
+                </div>
               </div>
-              <button type="button" class="btn btn-line btn-sm" id="acc-logout-btn">Log Out</button>
             </div>
-            <form id="acc-profile-form" class="form-grid" novalidate data-async-form>
-              <div class="form-row-2">
-                <div class="field"><label for="acc-name">Full Name *</label><input id="acc-name" required value="${esc(member.name)}"></div>
-                <div class="field"><label for="acc-mobile">Mobile Number *</label><input id="acc-mobile" type="tel" required value="${esc(member.phone)}"></div>
-              </div>
-              <div class="form-row-2">
-                <div class="field"><label for="acc-email">Email Address *</label><input id="acc-email" type="email" required value="${esc(member.email || '')}"></div>
-                <div class="field"><label for="acc-addr">Default Delivery Address</label><input id="acc-addr" value="${esc(member.address || '')}" placeholder="Ward, tole, landmark"></div>
-              </div>
-              <div id="acc-profile-msg" role="status" hidden></div>
-              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;">
-                <button type="submit" class="btn btn-primary btn-sm">Save Profile</button>
-              </div>
-            </form>
+            <div class="acct-hero-actions">
+              <a class="btn btn-white btn-sm" href="/shop/">Shop Products</a>
+              <button type="button" class="btn acct-btn-ghost btn-sm" id="acc-logout-btn">Log Out</button>
+            </div>
           </div>
 
-          <div class="policy-card">
-            <h2 style="margin-top:0;">Change Password</h2>
-            <form id="acc-pw-form" class="form-grid" novalidate data-async-form>
-              <div class="field"><label for="acc-pw-old">Current Password</label><input id="acc-pw-old" type="password" required autocomplete="current-password"></div>
-              <div class="form-row-2">
-                <div class="field"><label for="acc-pw-new">New Password</label><input id="acc-pw-new" type="password" required minlength="8" autocomplete="new-password" placeholder="Min 8 characters"></div>
-                <div class="field"><label for="acc-pw-new2">Confirm New Password</label><input id="acc-pw-new2" type="password" required minlength="8" autocomplete="new-password"></div>
-              </div>
-              <div id="acc-pw-msg" role="status" hidden></div>
-              <div><button type="submit" class="btn btn-primary btn-sm">Update Password</button></div>
-            </form>
+          <div class="acct-stats" id="acc-stats">
+            <div class="acct-stat"><span class="acct-stat-label">Total orders</span><span class="acct-stat-val num" data-stat="total">—</span></div>
+            <div class="acct-stat"><span class="acct-stat-label">Pending approval</span><span class="acct-stat-val num" data-stat="pending">—</span></div>
+            <div class="acct-stat"><span class="acct-stat-label">Approved</span><span class="acct-stat-val num" data-stat="approved">—</span></div>
+            <div class="acct-stat"><span class="acct-stat-label">Member savings</span><span class="acct-stat-val num" data-stat="savings">—</span></div>
           </div>
+        </section>
 
-          <div class="policy-card">
-            <h2 style="margin-top:0;">Order History</h2>
-            ${
-              orders.length
-                ? `<div class="table-wrap"><table class="data-table">
-                    <thead><tr><th>Order Ref</th><th>Status</th><th>Items</th><th>Total</th><th>Action</th></tr></thead>
-                    <tbody>
-                      ${orders
-                        .map(
-                          (o, idx) => `<tr>
-                          <td class="mono"><strong>#${esc(o.orderRef)}</strong></td>
-                          <td><span class="badge badge-rx">${esc(o.status)}</span></td>
-                          <td>${o.items.length} item(s)</td>
-                          <td class="num"><strong>${
-                            o.hasUnpricedItems && o.hasPricedItems === false
-                              ? 'Price TBC'
-                              : o.hasUnpricedItems
-                              ? `${money(o.total)} + TBC`
-                              : money(o.total)
-                          }</strong></td>
-                          <td><button type="button" class="btn btn-line btn-sm" data-view-order="${idx}">Details</button></td>
-                        </tr>`
-                        )
-                        .join('')}
-                    </tbody>
-                  </table></div>`
-                : '<p style="color:var(--muted);margin:0;">No orders submitted yet. Place a WhatsApp order from Checkout to track it here.</p>'
-            }
-          </div>
+        <div class="acct-tabs" role="tablist" aria-label="Account sections">
+          <button type="button" class="acct-tab" role="tab" id="tab-orders" aria-controls="panel-orders" aria-selected="${activeTab === 'orders'}" data-acct-tab="orders">
+            My Orders <span class="acct-tab-count num" id="acc-orders-count" hidden>0</span>
+          </button>
+          <button type="button" class="acct-tab" role="tab" id="tab-profile" aria-controls="panel-profile" aria-selected="${activeTab === 'profile'}" data-acct-tab="profile">
+            Profile &amp; Delivery
+          </button>
+          <button type="button" class="acct-tab" role="tab" id="tab-security" aria-controls="panel-security" aria-selected="${activeTab === 'security'}" data-acct-tab="security">
+            Security
+          </button>
+          <button type="button" class="acct-tab" role="tab" id="tab-rx" aria-controls="panel-rx" aria-selected="${activeTab === 'rx'}" data-acct-tab="rx">
+            Prescriptions <span class="acct-tab-count num" ${rxList.length ? '' : 'hidden'}>${rxList.length}</span>
+          </button>
         </div>
 
-        <div style="display:grid;gap:16px;">
-          <div class="summary-box">
-            <h3 style="margin:0 0 8px;">Member Discount Status</h3>
-            <p style="margin:0 0 12px;font-size:14px;color:var(--ink);">Your account automatically unlocks the proposed <strong>${PCT} Member Discount</strong> on eligible products. Regulated infant nutrition and prescription-only items remain excluded per Nepalese regulations.</p>
-            <a class="btn btn-primary btn-sm" href="/shop/">Shop Eligible Products</a>
+        <section id="panel-orders" class="acct-panel" role="tabpanel" aria-labelledby="tab-orders" ${activeTab === 'orders' ? '' : 'hidden'}>
+          <div id="acc-orders-list" aria-busy="true">
+            <div class="policy-card" style="display:grid;gap:10px;">
+              <span class="skel skel-line" style="width:40%;"></span>
+              <span class="skel skel-line" style="width:75%;"></span>
+              <span class="skel skel-line" style="width:55%;"></span>
+            </div>
           </div>
-          <div class="policy-card">
-            <h3 style="margin:0 0 10px;">Submitted Prescriptions</h3>
+        </section>
+
+        <section id="panel-profile" class="acct-panel" role="tabpanel" aria-labelledby="tab-profile" ${activeTab === 'profile' ? '' : 'hidden'}>
+          <div class="acct-grid-2">
+            <div class="policy-card">
+              <h2 style="margin-top:0;">Profile &amp; Delivery Details</h2>
+              <p style="margin:0 0 16px;font-size:14px;color:var(--muted);">These details are sent automatically when you place a Member WhatsApp order.</p>
+              <form id="acc-profile-form" class="form-grid" novalidate data-async-form>
+                <div class="form-row-2">
+                  <div class="field"><label for="acc-name">Full Name *</label><input id="acc-name" required value="${esc(member.name)}"></div>
+                  <div class="field"><label for="acc-mobile">Mobile Number *</label><input id="acc-mobile" type="tel" required value="${esc(member.phone)}"></div>
+                </div>
+                <div class="form-row-2">
+                  <div class="field"><label for="acc-email">Email Address *</label><input id="acc-email" type="email" required value="${esc(member.email || '')}"></div>
+                  <div class="field"><label for="acc-addr">Default Delivery Address</label><input id="acc-addr" value="${esc(member.address || '')}" placeholder="Ward, tole, landmark"></div>
+                </div>
+                <div id="acc-profile-msg" role="status" hidden></div>
+                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;">
+                  <button type="submit" class="btn btn-primary btn-sm">Save Changes</button>
+                </div>
+              </form>
+            </div>
+            <div class="summary-box" style="display:grid;gap:10px;">
+              <h3 style="margin:0;">Member Discount Active</h3>
+              <p style="margin:0;font-size:14px;color:var(--ink);">Your account automatically unlocks the <strong>${PCT} Member Discount</strong> on eligible products. Prescription-only medicines and regulated infant nutrition remain excluded per Nepalese regulations.</p>
+              <p style="margin:0;font-size:13px;color:var(--muted);">Read our <a href="/privacy-policy/" style="color:var(--blue);font-weight:600;">Privacy Policy</a> for how we keep your account and prescriptions safe.</p>
+              <div><a class="btn btn-primary btn-sm" href="/shop/">Shop Eligible Products</a></div>
+            </div>
+          </div>
+        </section>
+
+        <section id="panel-security" class="acct-panel" role="tabpanel" aria-labelledby="tab-security" ${activeTab === 'security' ? '' : 'hidden'}>
+          <div class="acct-grid-2">
+            <div class="policy-card">
+              <h2 style="margin-top:0;">Change Password</h2>
+              <form id="acc-pw-form" class="form-grid" novalidate data-async-form>
+                <div class="field"><label for="acc-pw-old">Current Password</label><input id="acc-pw-old" type="password" required autocomplete="current-password"></div>
+                <div class="form-row-2">
+                  <div class="field"><label for="acc-pw-new">New Password</label><input id="acc-pw-new" type="password" required minlength="8" autocomplete="new-password" placeholder="Min 8 characters"></div>
+                  <div class="field"><label for="acc-pw-new2">Confirm New Password</label><input id="acc-pw-new2" type="password" required minlength="8" autocomplete="new-password"></div>
+                </div>
+                <div id="acc-pw-msg" role="status" hidden></div>
+                <div><button type="submit" class="btn btn-primary btn-sm">Update Password</button></div>
+              </form>
+            </div>
+            <div class="policy-card" style="display:grid;gap:10px;">
+              <h3 style="margin:0;">30-Day Rolling Session</h3>
+              <p style="margin:0;font-size:14px;color:var(--muted);">${esc(sessionLine)}. Each time you visit within 30 days, your session stays signed in automatically.</p>
+              <p style="margin:0;font-size:13.5px;color:var(--muted);">Updating your password signs out all other devices immediately.</p>
+            </div>
+          </div>
+        </section>
+
+        <section id="panel-rx" class="acct-panel" role="tabpanel" aria-labelledby="tab-rx" ${activeTab === 'rx' ? '' : 'hidden'}>
+          <div class="policy-card" style="display:grid;gap:14px;">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
+              <div>
+                <h2 style="margin:0;">Submitted Prescriptions</h2>
+                <p style="margin:4px 0 0;font-size:14px;color:var(--muted);">Stored privately for pharmacist-only review — never sent as public links in WhatsApp.</p>
+              </div>
+              <a class="btn btn-primary btn-sm" href="/prescription/">Upload Prescription</a>
+            </div>
             ${
               rxList.length
                 ? rxList
                     .map(
-                      (r) => `<div style="padding:10px 0;border-bottom:1px solid var(--ice);font-size:13.5px;">
-                        <div style="display:flex;justify-content:space-between;gap:8px;">
+                      (r) => `<div style="padding:12px 14px;border:1px solid var(--line);border-radius:12px;font-size:13.5px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;">
+                        <div>
                           <strong class="mono">${esc(r.id)}</strong>
-                          <span class="badge badge-rx">${esc(r.status)}</span>
+                          <div style="color:var(--muted);margin-top:4px;">Files: ${esc((r.files || []).join(', '))}</div>
                         </div>
-                        <div style="color:var(--muted);margin-top:4px;">Files: ${esc((r.files || []).join(', '))}</div>
+                        <span class="badge badge-pending">${esc(r.status)}</span>
                       </div>`
                     )
                     .join('')
                 : '<p style="color:var(--muted);margin:0;font-size:14px;">No prescription uploads yet.</p>'
             }
           </div>
-        </div>
+        </section>
       </div>
     `;
+
+    // Tab switching
+    const switchTab = (name) => {
+      accRoot.dataset.tab = name;
+      accRoot.querySelectorAll('[data-acct-tab]').forEach((t) => {
+        const on = t.dataset.acctTab === name;
+        t.setAttribute('aria-selected', String(on));
+        const panel = document.getElementById(`panel-${t.dataset.acctTab}`);
+        if (panel) panel.hidden = !on;
+      });
+    };
+    accRoot.querySelectorAll('[data-acct-tab]').forEach((t) => {
+      t.addEventListener('click', () => switchTab(t.dataset.acctTab));
+    });
+
+    // Live member order history from Postgres (approved / pending / completed / cancelled)
+    let liveOrders = [];
+    const renderOrdersPanel = (orders, stats, errMsg = '') => {
+      liveOrders = orders || [];
+      const listEl = document.getElementById('acc-orders-list');
+      const countEl = document.getElementById('acc-orders-count');
+      if (listEl) listEl.removeAttribute('aria-busy');
+      if (countEl) {
+        countEl.textContent = String(stats?.total ?? liveOrders.length);
+        countEl.hidden = (stats?.total ?? liveOrders.length) === 0;
+      }
+      const statsWrap = document.getElementById('acc-stats');
+      if (statsWrap && stats) {
+        const set = (k, v) => {
+          const el = statsWrap.querySelector(`[data-stat="${k}"]`);
+          if (el) el.textContent = v;
+        };
+        set('total', String(stats.total ?? 0));
+        set('pending', String(stats.pending ?? 0));
+        set('approved', String((stats.approved ?? 0) + (stats.completed ?? 0)));
+        set('savings', money(stats.savings ?? 0));
+      }
+      if (!listEl) return;
+
+      if (errMsg && !liveOrders.length) {
+        listEl.innerHTML = `<div class="alert alert-err">${esc(errMsg)}</div>`;
+        return;
+      }
+      if (!liveOrders.length) {
+        listEl.innerHTML = `<div class="acct-empty">
+          <h3 style="margin:0 0 6px;">No orders yet</h3>
+          <p style="margin:0 0 16px;color:var(--muted);font-size:14.5px;">Add products to your cart and tap <strong>WhatsApp Checkout</strong>. Every member order appears here so you can track approval status.</p>
+          <a class="btn btn-primary btn-sm" href="/shop/">Browse Products</a>
+        </div>`;
+        return;
+      }
+
+      listEl.innerHTML = `<div class="order-list">${liveOrders
+        .map((o, idx) => {
+          const badgeCls = STATUS_CLASS[o.status] || 'badge-pending';
+          const waHelp = whatsAppUrl(`Namaste ${SITE.titleCaseName}, I am checking on my member order #${o.orderRef}.`);
+          return `<article class="order-card">
+            <div class="order-card-head">
+              <div>
+                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+                  <strong class="mono">#${esc(o.orderRef)}</strong>
+                  <span class="badge ${badgeCls}">${esc(o.statusLabel)}</span>
+                </div>
+                <div style="font-size:12.5px;color:var(--muted);margin-top:3px;">${esc(orderTimeFmt.format(new Date(o.createdAt)))} · ${o.items.length} item${o.items.length === 1 ? '' : 's'}</div>
+              </div>
+              <strong class="num" style="font-size:16px;color:var(--blue);">${formatOrderTotal(o)}</strong>
+            </div>
+            <ul class="order-card-items">
+              ${o.items
+                .slice(0, 4)
+                .map(
+                  (i) => `<li>
+                    <span>${esc(i.name)}${i.pack ? ` <span style="color:var(--muted);">(${esc(i.pack)})</span>` : ''} × ${i.qty}</span>
+                    <span class="num" style="font-weight:600;">${i.priced === false || i.lineTotal == null ? 'Price TBC' : money(i.lineTotal)}</span>
+                  </li>`
+                )
+                .join('')}
+              ${o.items.length > 4 ? `<li style="color:var(--muted);font-size:13px;">+ ${o.items.length - 4} more item(s)</li>` : ''}
+            </ul>
+            ${o.staffNote ? `<div class="order-staff-note"><strong>Pharmacist note:</strong> ${esc(o.staffNote)}</div>` : ''}
+            <div class="order-card-foot">
+              <span style="font-size:12.5px;color:var(--muted);">
+                ${
+                  o.status === 'approved'
+                    ? 'Verified &amp; approved by Jaimini Pharmacy.'
+                    : o.status === 'completed'
+                    ? 'Order completed. Thank you!'
+                    : o.status === 'cancelled'
+                    ? 'This order was cancelled.'
+                    : 'Waiting for pharmacy team to verify and approve.'
+                }
+              </span>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                <a class="btn btn-line btn-sm" href="${esc(waHelp)}" target="_blank" rel="noopener">WhatsApp</a>
+                <button type="button" class="btn btn-primary btn-sm" data-view-order="${idx}">Order Details</button>
+              </div>
+            </div>
+          </article>`;
+        })
+        .join('')}</div>`;
+
+      listEl.querySelectorAll('[data-view-order]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const order = liveOrders[Number(btn.dataset.viewOrder)];
+          const dlg = document.getElementById('order-detail-modal');
+          const body = document.getElementById('order-detail-body');
+          if (!order || !dlg || !body) return;
+          const badgeCls = STATUS_CLASS[order.status] || 'badge-pending';
+          body.innerHTML = `
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+              <p class="mono" style="margin:0;"><strong>Order #${esc(order.orderRef)}</strong></p>
+              <span class="badge ${badgeCls}">${esc(order.statusLabel)}</span>
+            </div>
+            <p style="margin:0 0 12px;font-size:13.5px;color:var(--muted);">
+              Placed ${esc(orderTimeFmt.format(new Date(order.createdAt)))}<br>
+              <strong>Member:</strong> ${esc(order.customerName)} · ${esc(order.customerPhone)}<br>
+              <strong>Email:</strong> ${esc(order.customerEmail)}
+              ${order.deliveryAddress ? `<br><strong>Address:</strong> ${esc(order.deliveryAddress)}` : ''}
+            </p>
+            ${order.staffNote ? `<div class="order-staff-note" style="margin:0 0 12px;"><strong>Pharmacist note:</strong> ${esc(order.staffNote)}</div>` : ''}
+            <div class="table-wrap"><table class="data-table" style="min-width:100%;">
+              <thead><tr><th>Item</th><th>Qty</th><th>Discount</th><th>Total</th></tr></thead>
+              <tbody>${order.items
+                .map(
+                  (i) => `<tr>
+                    <td>${esc(i.name)}${i.pack ? `<div style="font-size:12px;color:var(--muted);">${esc(i.pack)}</div>` : ''}</td>
+                    <td class="num">${i.qty}</td>
+                    <td class="num">${i.discountPct > 0 ? `${i.discountPct}%` : '—'}</td>
+                    <td class="num">${i.priced === false || i.lineTotal == null ? 'Price TBC' : money(i.lineTotal)}</td>
+                  </tr>`
+                )
+                .join('')}</tbody>
+            </table></div>
+            <div style="margin-top:12px;display:grid;gap:4px;font-size:14px;text-align:right;">
+              ${order.hasPricedItems ? `<div>Subtotal: <strong class="num">${money(order.subtotal)}</strong></div>` : ''}
+              ${order.discountAmount > 0 ? `<div style="color:var(--wa);">Member Discount: <strong class="num">-${money(order.discountAmount)}</strong></div>` : ''}
+              <div style="font-size:16px;font-weight:700;color:var(--blue);">Total: <span class="num">${formatOrderTotal(order)}</span></div>
+            </div>
+          `;
+          dlg.showModal();
+        });
+      });
+    };
+
+    fetchMemberOrders().then((res) => {
+      if (res.ok && res.data) {
+        renderOrdersPanel(res.data.orders || [], res.data.stats || { total: 0, pending: 0, approved: 0, completed: 0, savings: 0 });
+      } else {
+        renderOrdersPanel([], null, res.error || 'Could not load your orders right now.');
+      }
+    });
 
     document.getElementById('acc-logout-btn')?.addEventListener('click', async (e) => {
       const btn = e.currentTarget;
@@ -1367,34 +1643,6 @@ function renderAuthPages() {
       box.textContent = res.ok ? 'Password updated. Other devices have been signed out.' : res.error;
       box.hidden = false;
       if (res.ok) form.reset();
-    });
-
-    accRoot.querySelectorAll('[data-view-order]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const order = orders[Number(btn.dataset.viewOrder)];
-        const dlg = document.getElementById('order-detail-modal');
-        const body = document.getElementById('order-detail-body');
-        if (!order || !dlg || !body) return;
-        body.innerHTML = `
-          <p class="mono" style="margin:0 0 8px;"><strong>Order Reference:</strong> #${esc(order.orderRef)}</p>
-          <p style="margin:0 0 10px;"><strong>Status:</strong> <span class="badge badge-rx">${esc(order.status)}</span></p>
-          <p style="margin:0 0 12px;font-size:14px;"><strong>Customer:</strong> ${esc(order.customer.name)} (${esc(order.customer.mobile)})<br><strong>Address:</strong> ${esc(order.customer.address || 'Store Pickup')}</p>
-          <div class="table-wrap"><table class="data-table" style="min-width:100%;">
-            <thead><tr><th>Item</th><th>Qty</th><th>Total</th></tr></thead>
-            <tbody>${order.items
-              .map((i) => `<tr><td>${esc(i.name)}</td><td class="num">${i.qty}</td><td class="num">${i.priced === false || i.lineTotal == null ? 'Price TBC' : money(i.lineTotal)}</td></tr>`)
-              .join('')}</tbody>
-          </table></div>
-          <p style="margin:12px 0 0;font-weight:700;text-align:right;">Final Total: ${
-            order.hasUnpricedItems && order.hasPricedItems === false
-              ? 'Price on WhatsApp'
-              : order.hasUnpricedItems
-              ? `${money(order.total)} + TBC`
-              : money(order.total)
-          }</p>
-        `;
-        dlg.showModal();
-      });
     });
   }
 }

@@ -7,14 +7,71 @@ import { requireStaff } from '@/features/auth/dal';
 import { INVALID, fail, type ActionResult } from '@/lib/action';
 import { env } from '@/lib/env';
 import { hashToken, newOpaqueToken } from './crypto';
+import { canTransitionOrderStatus } from './orders';
 
 const m = t.membersInJaimini;
 const s = t.memberSessionsInJaimini;
 const r = t.memberPasswordResetsInJaimini;
+const o = t.memberOrdersInJaimini;
 const Id = z.uuid();
 const RESET_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 
 type Result = ActionResult<{ link?: string }>;
+
+export async function updateMemberOrderStatus(input: {
+  orderId: string;
+  status: 'approved' | 'completed' | 'cancelled';
+  staffNote?: string;
+}): Promise<ActionResult> {
+  const me = await requireStaff('members.orders');
+  const parsed = z
+    .object({
+      orderId: Id,
+      status: z.enum(['approved', 'completed', 'cancelled']),
+      staffNote: z.string().trim().max(300, 'Keep the note under 300 characters.').optional(),
+    })
+    .safeParse(input);
+  if (!parsed.success) return INVALID;
+
+  return withActor(me, async (tx) => {
+    const [target] = await tx
+      .select({
+        id: o.id,
+        memberId: o.memberId,
+        orderRef: o.orderRef,
+        status: o.status,
+        memberName: m.name,
+      })
+      .from(o)
+      .innerJoin(m, eq(m.id, o.memberId))
+      .where(eq(o.id, parsed.data.orderId))
+      .for('update');
+
+    if (!target) return fail('Order not found.');
+    if (!canTransitionOrderStatus(target.status, parsed.data.status)) {
+      return fail(`Order #${target.orderRef} is already ${target.status} and cannot be changed to ${parsed.data.status}.`);
+    }
+
+    const now = new Date();
+    const note = parsed.data.staffNote?.trim() || null;
+    await tx
+      .update(o)
+      .set({
+        status: parsed.data.status,
+        reviewedBy: me.id,
+        reviewedAt: now,
+        ...(note !== null ? { staffNote: note } : {}),
+      })
+      .where(eq(o.id, target.id));
+
+    await tx.execute(
+      sql`select jaimini.log_event(${`member.order.${parsed.data.status}`}, 'member_orders', ${target.id}, ${JSON.stringify({ orderRef: target.orderRef, name: target.memberName })}::jsonb)`
+    );
+    revalidatePath('/members');
+    revalidatePath(`/members/${target.memberId}`);
+    return { ok: true } as const;
+  });
+}
 
 export async function setMemberActive(input: { memberId: string; active: boolean }): Promise<Result> {
   const me = await requireStaff('members.manage');
@@ -33,6 +90,7 @@ export async function setMemberActive(input: { memberId: string; active: boolean
     const action = parsed.data.active ? 'member.reactivate' : 'member.deactivate';
     await tx.execute(sql`select jaimini.log_event(${action}, 'members', ${target.id}, ${JSON.stringify({ name: target.name })}::jsonb)`);
     revalidatePath('/members');
+    revalidatePath(`/members/${target.id}`);
     return { ok: true } as const;
   });
 }
@@ -48,6 +106,7 @@ export async function signOutMember(input: { memberId: string }): Promise<Result
     await tx.delete(s).where(eq(s.memberId, target.id));
     await tx.execute(sql`select jaimini.log_event('member.signout', 'members', ${target.id}, ${JSON.stringify({ name: target.name })}::jsonb)`);
     revalidatePath('/members');
+    revalidatePath(`/members/${target.id}`);
     return { ok: true } as const;
   });
 }
@@ -76,6 +135,7 @@ export async function createMemberResetLink(input: { memberId: string }): Promis
 
     const origin = (env.STOREFRONT_ORIGIN ?? 'https://jaiminipharmacy.com').replace(/\/$/, '');
     revalidatePath('/members');
+    revalidatePath(`/members/${target.id}`);
     return { ok: true, link: `${origin}/login/?reset=${token}` } as const;
   });
 }

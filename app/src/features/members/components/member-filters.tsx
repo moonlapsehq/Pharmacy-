@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { fieldCls } from '@/lib/ui';
-import { MEMBER_PAGE_SIZES, MEMBER_SESSIONS, MEMBER_SORTS, MEMBER_STATUSES, memberListHref, type MemberListQuery } from '../schema';
+import { MEMBER_ORDER_FILTERS, MEMBER_PAGE_SIZES, MEMBER_SESSIONS, MEMBER_SORTS, MEMBER_STATUSES, memberListHref, type MemberListQuery } from '../schema';
 
 const sel = `${fieldCls} h-10 w-full`;
 const lbl = 'grid gap-1 text-xs font-medium text-muted-foreground';
@@ -16,7 +16,7 @@ export function MemberFilters({ query }: { query: MemberListQuery }) {
 
   return (
     <form className="grid gap-3 rounded-xl border border-border bg-card p-3" role="search" action="/members">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))]">
         <label className={`${lbl} sm:col-span-2 lg:col-span-1`}>
           Search
           <input name="q" defaultValue={query.q} placeholder="Name, email, phone or address" aria-label="Search members" className={sel} />
@@ -35,6 +35,16 @@ export function MemberFilters({ query }: { query: MemberListQuery }) {
           Session status
           <select name="session" defaultValue={query.session} aria-label="Session status" className={sel}>
             {MEMBER_SESSIONS.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={lbl}>
+          Orders
+          <select name="orders" defaultValue={query.orders} aria-label="Orders" className={sel}>
+            {MEMBER_ORDER_FILTERS.map((s) => (
               <option key={s.value} value={s.value}>
                 {s.label}
               </option>

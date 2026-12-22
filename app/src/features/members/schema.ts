@@ -14,6 +14,13 @@ export const MEMBER_SESSIONS = [
 ] as const;
 export type MemberSessionFilter = (typeof MEMBER_SESSIONS)[number]['value'];
 
+export const MEMBER_ORDER_FILTERS = [
+  { value: 'all', label: 'Any orders' },
+  { value: 'pending', label: 'Has pending orders' },
+  { value: 'has-orders', label: 'Has placed orders' },
+] as const;
+export type MemberOrderFilter = (typeof MEMBER_ORDER_FILTERS)[number]['value'];
+
 export const MEMBER_SORTS = [
   { value: 'newest', label: 'Newest joined' },
   { value: 'oldest', label: 'Oldest joined' },
@@ -34,6 +41,7 @@ export const MemberListQuery = z
     q: z.string().trim().max(100).optional().catch(undefined),
     status: z.enum(MEMBER_STATUSES.map((s) => s.value) as [MemberStatus, ...MemberStatus[]]).catch('all'),
     session: z.enum(MEMBER_SESSIONS.map((s) => s.value) as [MemberSessionFilter, ...MemberSessionFilter[]]).catch('all'),
+    orders: z.enum(MEMBER_ORDER_FILTERS.map((s) => s.value) as [MemberOrderFilter, ...MemberOrderFilter[]]).catch('all'),
     from: dayParam,
     to: dayParam,
     sort: z.enum(MEMBER_SORTS.map((s) => s.value) as [MemberSort, ...MemberSort[]]).catch('newest'),
@@ -53,6 +61,7 @@ export function memberListHref(f: Partial<MemberListQuery>) {
   if (f.q) u.set('q', f.q);
   if (f.status && f.status !== 'all') u.set('status', f.status);
   if (f.session && f.session !== 'all') u.set('session', f.session);
+  if (f.orders && f.orders !== 'all') u.set('orders', f.orders);
   if (f.from) u.set('from', f.from);
   if (f.to) u.set('to', f.to);
   if (f.sort && f.sort !== 'newest') u.set('sort', f.sort);

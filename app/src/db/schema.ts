@@ -405,3 +405,89 @@ export const memberPasswordResetsInJaimini = jaimini.table("member_password_rese
 	unique("member_password_resets_token_hash_key").on(table.tokenHash),
 	pgPolicy("jaimini_app_access", { as: "permissive", for: "all", to: ["jaimini_app"], using: sql`true`, withCheck: sql`true` }),
 ]);
+
+export const memberOrdersInJaimini = jaimini.table("member_orders", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	orderRef: text("order_ref").notNull(),
+	memberId: uuid("member_id").notNull(),
+	status: text().default('pending').notNull(),
+	customerName: text("customer_name").notNull(),
+	customerEmail: text("customer_email").notNull(),
+	customerPhone: text("customer_phone").notNull(),
+	fulfillment: text().default('whatsapp').notNull(),
+	deliveryAddress: text("delivery_address"),
+	notes: text(),
+	subtotal: numeric({ precision: 10, scale: 2 }).default('0').notNull(),
+	discountAmount: numeric("discount_amount", { precision: 10, scale: 2 }).default('0').notNull(),
+	total: numeric({ precision: 10, scale: 2 }).default('0').notNull(),
+	hasUnpricedItems: boolean("has_unpriced_items").default(false).notNull(),
+	hasRxItems: boolean("has_rx_items").default(false).notNull(),
+	reviewedBy: uuid("reviewed_by"),
+	reviewedAt: timestamp("reviewed_at", { withTimezone: true, mode: 'date' }),
+	staffNote: text("staff_note"),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+}, (table) => [
+	index("member_orders_member_created_idx").using("btree", table.memberId.asc().nullsLast().op("uuid_ops"), table.createdAt.desc().nullsFirst().op("timestamptz_ops")),
+	index("member_orders_status_idx").using("btree", table.status.asc().nullsLast().op("text_ops"), table.createdAt.desc().nullsFirst().op("timestamptz_ops")),
+	foreignKey({
+			columns: [table.memberId],
+			foreignColumns: [membersInJaimini.id],
+			name: "member_orders_member_id_fkey"
+		}).onDelete("cascade"),
+	foreignKey({
+			columns: [table.reviewedBy],
+			foreignColumns: [usersInJaimini.id],
+			name: "member_orders_reviewed_by_fkey"
+		}).onDelete("set null"),
+	unique("member_orders_order_ref_key").on(table.orderRef),
+	pgPolicy("jaimini_app_access", { as: "permissive", for: "all", to: ["jaimini_app"], using: sql`true`, withCheck: sql`true` }),
+	check("member_orders_customer_email_check", sql`length(customer_email) <= 254`),
+	check("member_orders_customer_name_check", sql`(length(customer_name) >= 1) AND (length(customer_name) <= 120)`),
+	check("member_orders_customer_phone_check", sql`(length(customer_phone) >= 7) AND (length(customer_phone) <= 20)`),
+	check("member_orders_delivery_address_check", sql`length(delivery_address) <= 300`),
+	check("member_orders_discount_amount_check", sql`discount_amount >= (0)::numeric`),
+	check("member_orders_fulfillment_check", sql`fulfillment = ANY (ARRAY['whatsapp'::text, 'delivery'::text, 'pickup'::text])`),
+	check("member_orders_notes_check", sql`length(notes) <= 500`),
+	check("member_orders_order_ref_check", sql`order_ref ~ '^JP-[0-9]{8}-[A-Z0-9]{4,8}$'::text`),
+	check("member_orders_staff_note_check", sql`length(staff_note) <= 300`),
+	check("member_orders_status_check", sql`status = ANY (ARRAY['pending'::text, 'approved'::text, 'completed'::text, 'cancelled'::text])`),
+	check("member_orders_subtotal_check", sql`subtotal >= (0)::numeric`),
+	check("member_orders_total_check", sql`total >= (0)::numeric`),
+]);
+
+export const memberOrderItemsInJaimini = jaimini.table("member_order_items", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	orderId: uuid("order_id").notNull(),
+	productId: uuid("product_id"),
+	sku: text().notNull(),
+	name: text().notNull(),
+	pack: text().default('').notNull(),
+	qty: integer().notNull(),
+	unitPrice: numeric("unit_price", { precision: 10, scale: 2 }),
+	discountPct: numeric("discount_pct", { precision: 5, scale: 2 }).default('0').notNull(),
+	lineDiscount: numeric("line_discount", { precision: 10, scale: 2 }).default('0').notNull(),
+	lineTotal: numeric("line_total", { precision: 10, scale: 2 }),
+	rxRequired: boolean("rx_required").default(false).notNull(),
+}, (table) => [
+	index("member_order_items_order_idx").using("btree", table.orderId.asc().nullsLast().op("uuid_ops")),
+	foreignKey({
+			columns: [table.orderId],
+			foreignColumns: [memberOrdersInJaimini.id],
+			name: "member_order_items_order_id_fkey"
+		}).onDelete("cascade"),
+	foreignKey({
+			columns: [table.productId],
+			foreignColumns: [productsInJaimini.id],
+			name: "member_order_items_product_id_fkey"
+		}).onDelete("set null"),
+	pgPolicy("jaimini_app_access", { as: "permissive", for: "all", to: ["jaimini_app"], using: sql`true`, withCheck: sql`true` }),
+	check("member_order_items_discount_pct_check", sql`(discount_pct >= (0)::numeric) AND (discount_pct <= (100)::numeric)`),
+	check("member_order_items_line_discount_check", sql`line_discount >= (0)::numeric`),
+	check("member_order_items_line_total_check", sql`(line_total IS NULL) OR (line_total >= (0)::numeric)`),
+	check("member_order_items_name_check", sql`(length(name) >= 1) AND (length(name) <= 160)`),
+	check("member_order_items_pack_check", sql`length(pack) <= 80`),
+	check("member_order_items_qty_check", sql`(qty >= 1) AND (qty <= 999)`),
+	check("member_order_items_sku_check", sql`(length(sku) >= 1) AND (length(sku) <= 40)`),
+	check("member_order_items_unit_price_check", sql`(unit_price IS NULL) OR (unit_price >= (0)::numeric)`),
+]);

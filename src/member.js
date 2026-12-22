@@ -158,3 +158,14 @@ export async function resetMemberPassword({ token, newPassword }) {
   }
   return res;
 }
+
+export async function fetchMemberOrders() {
+  return request('/api/member/orders');
+}
+
+export async function createMemberOrder({ orderRef, items, fulfillment, address, notes, name, email, phone }) {
+  return request('/api/member/orders', {
+    method: 'POST',
+    body: { orderRef, items, fulfillment, address, notes, name, email, phone },
+  });
+}

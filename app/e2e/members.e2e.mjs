@@ -92,7 +92,8 @@ run(async () => {
     const [afterSlide] = await sql`select expires_at from jaimini.member_sessions where member_id in (select id from jaimini.members where email = ${MEMBER_EMAIL})`;
     check('session slides forward to +30d after 24h activity', new Date(afterSlide.expires_at) > new Date(beforeSlide.expires_at));
 
-    // 4. Update profile address
+    // 4. Update profile address (via Profile & Delivery tab)
+    await sp.click('#tab-profile');
     await sp.fill('#acc-addr', MEMBER_ADDR);
     await Promise.all([
       sp.waitForResponse((r) => r.url().includes('/api/member/me') && r.request().method() === 'PATCH' && r.status() === 200),
@@ -123,9 +124,48 @@ run(async () => {
       const memberMsg = await sp.textContent('#co-wa-preview');
       check('member checkout WhatsApp preview includes member details', /Customer Type: Member/.test(memberMsg) && memberMsg.includes(MEMBER_NAME) && memberMsg.includes(MEMBER_EMAIL) && memberMsg.includes(MEMBER_PHONE));
 
+      // 6b. Member places order -> appears Pending on /account/ and Admin /members/[id] -> Admin approves -> /account/ shows Approved
+      const orderRes = await sp.evaluate(async ({ api, sku }) => {
+        const r = await fetch(`${api}/api/member/orders`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ items: [{ sku, qty: 1 }], fulfillment: 'whatsapp' }),
+        });
+        return { status: r.status, body: await r.json() };
+      }, { api: B, sku: firstProd.sku });
+      check('member order created server-side (201)', orderRes.status === 201 && orderRes.body?.order?.status === 'pending', JSON.stringify(orderRes));
+      const createdRef = orderRes.body?.order?.orderRef;
+      await sp.goto(W + '/account/');
+      await sp.waitForFunction((ref) => document.querySelector('#acc-orders-list')?.textContent?.includes(ref), createdRef, { timeout: 15000 });
+      check('member account shows pending order', (await sp.textContent('#acc-orders-list')).includes('Pending Confirmation'));
+
+      // Check Admin /members -> click member profile -> Approve order
+      const dCtx2 = await browser.newContext({ viewport: { width: 1360, height: 900 } });
+      const dp2 = await dCtx2.newPage();
+      const tmpOwnerPw = password();
+      await dp2.goto(createOwner());
+      await dp2.fill('#password', tmpOwnerPw);
+      await dp2.fill('#confirm', tmpOwnerPw);
+      await dp2.click('button[type=submit]');
+      await dp2.waitForURL('**/login?note=invited');
+      await signIn(dp2, OWNER_EMAIL, tmpOwnerPw);
+      await dp2.goto(B + '/members?orders=pending');
+      await dp2.getByRole('link', { name: MEMBER_NAME, exact: true }).click();
+      await dp2.waitForURL(/\/members\/[0-9a-f-]+$/);
+      await dp2.getByText(`#${createdRef}`).waitFor({ timeout: 15000 });
+      await dp2.getByRole('button', { name: 'Approve order' }).click();
+      check('admin approves order from member profile', await toast(dp2, /approved/i));
+
+      await sp.reload();
+      await sp.waitForFunction((ref) => document.querySelector('#acc-orders-list')?.textContent?.includes(ref), createdRef, { timeout: 15000 });
+      check('member account updates to Approved', (await sp.textContent('#acc-orders-list')).includes('Approved'));
+      await dCtx2.close();
+      await sql`delete from jaimini.users where email = ${OWNER_EMAIL}`;
+
       // Simulate 30+ day expiry -> must require login again and checkout becomes Non-Member
       await sql`update jaimini.member_sessions set expires_at = now() - interval '1 minute' where member_id in (select id from jaimini.members where email = ${MEMBER_EMAIL})`;
-      await sp.reload();
+      await sp.goto(W + '/checkout/');
       await sp.waitForSelector('#co-wa-preview', { timeout: 10000 });
       await sp.waitForFunction(() => document.querySelector('#co-wa-preview')?.textContent?.includes('Non-Member'));
       const guestMsg = await sp.textContent('#co-wa-preview');

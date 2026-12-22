@@ -54,6 +54,9 @@ export function describe(r: Row): string {
   if (r.action === 'member.reactivate') return `Reactivated member ${String(after?.name ?? 'account')}`;
   if (r.action === 'member.signout') return `Signed out member ${String(after?.name ?? 'account')} everywhere`;
   if (r.action === 'member.reset_link') return `Created a password reset link for member ${String(after?.name ?? 'account')}`;
+  if (r.action === 'member.order.approved') return `Approved order #${String(after?.orderRef ?? '')} for ${String(after?.name ?? 'member')}`;
+  if (r.action === 'member.order.completed') return `Completed order #${String(after?.orderRef ?? '')} for ${String(after?.name ?? 'member')}`;
+  if (r.action === 'member.order.cancelled') return `Cancelled order #${String(after?.orderRef ?? '')} for ${String(after?.name ?? 'member')}`;
   if (r.tableName === 'product_images') return r.action === 'INSERT' ? 'Added a product photo' : r.action === 'DELETE' ? 'Removed a product photo' : 'Reordered product photos';
   if (!r.tableName) return r.action.replace(/[._]/g, ' ');
   return `${r.action.toLowerCase()} on ${r.tableName.replace(/_/g, ' ')}`;

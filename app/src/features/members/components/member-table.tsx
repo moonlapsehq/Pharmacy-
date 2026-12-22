@@ -1,5 +1,6 @@
 'use client';
 import { Eye, MessageCircle, MoreHorizontal } from 'lucide-react';
+import Link from 'next/link';
 import { useState } from 'react';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Badge } from '@/components/ui/badge';
@@ -7,9 +8,8 @@ import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useAction } from '@/hooks/use-action';
-import { formatDateTime } from '@/lib/format';
+import { formatDateTime, plural } from '@/lib/format';
 import { createMemberResetLink, setMemberActive, signOutMember } from '../actions';
-import { MemberDetailDialog } from './member-detail-dialog';
 import { MemberResetLinkDialog } from './member-reset-link-dialog';
 
 export type MemberView = {
@@ -25,6 +25,8 @@ export type MemberView = {
   lastSeenAt: string | null;
   sessionExpiresAt: string | null;
   activeSessions: number;
+  orderCount: number;
+  pendingOrders: number;
 };
 
 function waUrl(phoneNormalized: string) {
@@ -34,7 +36,6 @@ function waUrl(phoneNormalized: string) {
 }
 
 export function MemberTable({ rows, canManage, filtered }: { rows: MemberView[]; canManage: boolean; filtered: boolean }) {
-  const [viewing, setViewing] = useState<MemberView | null>(null);
   const [deactivating, setDeactivating] = useState<MemberView | null>(null);
   const [resetLink, setResetLink] = useState<{ name: string; phoneNormalized: string; url: string } | null>(null);
   const { pending, run } = useAction();
@@ -58,10 +59,10 @@ export function MemberTable({ rows, canManage, filtered }: { rows: MemberView[];
             <TableRow>
               <TableHead>Member</TableHead>
               <TableHead>Mobile</TableHead>
-              <TableHead>Address</TableHead>
+              <TableHead>Orders</TableHead>
               <TableHead>Status &amp; Session</TableHead>
               <TableHead>Joined</TableHead>
-              <TableHead className="w-24 text-right">
+              <TableHead className="w-28 text-right">
                 <span className="sr-only">Actions</span>
               </TableHead>
             </TableRow>
@@ -72,7 +73,9 @@ export function MemberTable({ rows, canManage, filtered }: { rows: MemberView[];
               return (
                 <TableRow key={m.id}>
                   <TableCell>
-                    <p className="font-medium text-foreground">{m.name}</p>
+                    <Link href={`/members/${m.id}`} className="font-semibold text-foreground hover:text-brand-text hover:underline">
+                      {m.name}
+                    </Link>
                     <p className="text-xs text-muted-foreground">{m.email}</p>
                   </TableCell>
                   <TableCell className="whitespace-nowrap">
@@ -91,7 +94,12 @@ export function MemberTable({ rows, canManage, filtered }: { rows: MemberView[];
                       )}
                     </div>
                   </TableCell>
-                  <TableCell className="max-w-52 truncate text-sm text-ink-2">{m.address || '—'}</TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="num text-sm font-medium text-ink-2">{plural(m.orderCount, 'order')}</span>
+                      {m.pendingOrders > 0 && <Badge variant="due">{m.pendingOrders} pending</Badge>}
+                    </div>
+                  </TableCell>
                   <TableCell>
                     <div className="flex flex-wrap items-center gap-1.5">
                       {m.active ? <Badge variant="in">Active</Badge> : <Badge variant="secondary">Deactivated</Badge>}
@@ -104,8 +112,8 @@ export function MemberTable({ rows, canManage, filtered }: { rows: MemberView[];
                   <TableCell className="num whitespace-nowrap text-sm text-ink-2">{formatDateTime(m.createdAt)}</TableCell>
                   <TableCell className="text-right whitespace-nowrap">
                     <div className="inline-flex items-center gap-1">
-                      <Button variant="ghost" size="sm" onClick={() => setViewing(m)} aria-label={`View details for ${m.name}`}>
-                        <Eye /> <span className="max-sm:sr-only">Details</span>
+                      <Button variant="outline" size="sm" nativeButton={false} render={<Link href={`/members/${m.id}`} aria-label={`Open profile for ${m.name}`} />}>
+                        <Eye /> <span className="max-sm:sr-only">Profile</span>
                       </Button>
                       {canManage && (
                         <DropdownMenu>
@@ -163,7 +171,6 @@ export function MemberTable({ rows, canManage, filtered }: { rows: MemberView[];
         </Table>
       </div>
 
-      <MemberDetailDialog member={viewing} onClose={() => setViewing(null)} />
       <MemberResetLinkDialog link={resetLink} onClose={() => setResetLink(null)} />
       <ConfirmDialog
         open={!!deactivating}

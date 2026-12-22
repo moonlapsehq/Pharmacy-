@@ -54,4 +54,7 @@ test('member admin actions read as plain sentences', () => {
   assert.equal(describe(row({ action: 'member.reactivate', tableName: 'members', after: { name: 'Sita Gurung' } })), 'Reactivated member Sita Gurung');
   assert.equal(describe(row({ action: 'member.signout', tableName: 'members', after: { name: 'Sita Gurung' } })), 'Signed out member Sita Gurung everywhere');
   assert.equal(describe(row({ action: 'member.reset_link', tableName: 'members', after: { name: 'Sita Gurung' } })), 'Created a password reset link for member Sita Gurung');
+  assert.equal(describe(row({ action: 'member.order.approved', tableName: 'member_orders', after: { orderRef: 'JP-20261222-A1B2', name: 'Sita Gurung' } })), 'Approved order #JP-20261222-A1B2 for Sita Gurung');
+  assert.equal(describe(row({ action: 'member.order.completed', tableName: 'member_orders', after: { orderRef: 'JP-20261222-A1B2', name: 'Sita Gurung' } })), 'Completed order #JP-20261222-A1B2 for Sita Gurung');
+  assert.equal(describe(row({ action: 'member.order.cancelled', tableName: 'member_orders', after: { orderRef: 'JP-20261222-A1B2', name: 'Sita Gurung' } })), 'Cancelled order #JP-20261222-A1B2 for Sita Gurung');
 });

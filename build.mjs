@@ -120,7 +120,7 @@ function layout({ title, description, path, bodyClass = '', content, ogImage = `
     ['Shop', '/shop/'],
     ['Categories', '/categories/', CATEGORIES.map((c) => [c.name, `/shop/?cat=${encodeURIComponent(c.slug)}`])],
     ...(POSTS.length ? [['Blog', '/blog/']] : []),
-    ['About', '/about/', [['About us', '/about/'], ['Contact & location', '/contact/'], ['FAQ', '/faq/']]],
+    ['About', '/about/', [['About us', '/about/'], ['Contact & location', '/contact/'], ['FAQ', '/faq/'], ['Privacy Policy', '/privacy-policy/']]],
   ];
 
   const jsonLd = {
@@ -290,7 +290,7 @@ function layout({ title, description, path, bodyClass = '', content, ogImage = `
         <span class="foot-bottom-r">
           <a href="${SITE.facebook}" target="_blank" rel="noopener">Facebook</a>
           <a href="${SITE.instagram}" target="_blank" rel="noopener">Instagram</a>
-          <span class="credit">Website by <a href="https://www.moonlapse.tech/" target="_blank" rel="noopener">Moonlapse</a></span>
+          <span class="credit">Made with <svg class="ic-heart" viewBox="0 0 24 24" width="15" height="15" role="img" aria-label="love"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg> by <a href="https://www.moonlapse.tech/" target="_blank" rel="noopener">Moonlapse</a></span>
         </span>
       </div>
     </div>
@@ -987,14 +987,14 @@ const registerHtml = layout({
 // --- 9. MY ACCOUNT PAGE ---
 const accountHtml = layout({
   title: `My Account & Order History | ${SITE.titleCaseName}`,
-  description: 'Manage your Jaimini Pharmacy profile, inspect Order History and Order Details, and track Prescription Upload statuses.',
+  description: 'Manage your Jaimini Pharmacy member profile, track approved and pending orders, update delivery details, and review prescriptions.',
   path: '/account/',
   noindex: true,
   content: `
-    <section class="page-head">
+    <section class="page-head page-head--slim">
       <div class="wrap">
         ${crumbsNav([['Home', '/'], ['My Account', '/account/']])}
-        <h1 class="sec-title">My Account, Profile &amp; Order History</h1>
+        <h1 class="sec-title">Member Account</h1>
       </div>
     </section>
     <section class="sec">
@@ -1196,19 +1196,31 @@ const faqHtml = layout({
 function renderPolicyPage(policy, path) {
   return layout({
     title: `${policy.title} | ${SITE.titleCaseName}`,
-    description: clip(`${policy.title} of ${SITE.titleCaseName}, Pokhara-17: ${policy.sections[0]?.body ?? ''}`, 158),
+    description: clip(`${policy.title} of ${SITE.titleCaseName}, Pokhara-17: ${policy.summary ?? policy.sections[0]?.body ?? ''}`, 158),
     path,
     content: `
       <section class="page-head">
         <div class="wrap">
           ${crumbsNav([['Home', '/'], [policy.title, path]])}
           <h1 class="sec-title">${esc(policy.title)}</h1>
-          <p class="sec-sub">${esc(SITE.name)} · DDA Reg: <span class="mono">${SITE.dda}</span> · PAN: <span class="mono">${SITE.pan}</span></p>
+          <p class="sec-sub">${esc(SITE.name)} · Updated ${esc(policy.updated || '2026')} · DDA Reg: <span class="mono">${SITE.dda}</span> · PAN: <span class="mono">${SITE.pan}</span></p>
         </div>
       </section>
       <section class="sec">
         <div class="wrap">
           <div class="policy-doc">
+            ${
+              policy.summary
+                ? `<div class="policy-summary">
+                    <p style="margin:0;color:var(--ink);font-size:15.5px;line-height:1.6;">${esc(withPct(policy.summary))}</p>
+                    <div class="policy-meta">
+                      <span><strong>Grievance Officer:</strong> ${esc(SITE.contactPerson)}</span>
+                      <span><a href="tel:+977${SITE.phones[0]}">+977 ${SITE.phones[0]}</a></span>
+                      <span><a href="mailto:${SITE.email}">${esc(SITE.email)}</a></span>
+                    </div>
+                  </div>`
+                : ''
+            }
             ${policy.sections
               .map(
                 (s) => `<article class="policy-card">
@@ -1217,6 +1229,16 @@ function renderPolicyPage(policy, path) {
                 </article>`
               )
               .join('')}
+            <div class="policy-card policy-card--cta">
+              <div>
+                <h2 style="margin-bottom:4px;">Questions about your privacy or orders?</h2>
+                <p style="margin:0;">Reach our pharmacy team directly at Urban Health Centre Chowk, Birauta, Pokhara-17.</p>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                <a class="btn btn-wa btn-sm" href="${whatsAppUrl(`Namaste ${SITE.titleCaseName}, I have a question about your ${policy.title}.`)}" target="_blank" rel="noopener">${ic('i-wa')}<span>WhatsApp Us</span></a>
+                <a class="btn btn-line btn-sm" href="/contact/">Contact Page</a>
+              </div>
+            </div>
           </div>
         </div>
       </section>
