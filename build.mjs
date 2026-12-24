@@ -99,6 +99,7 @@ const SKELETONS = {
 };
 
 const SVG_SPRITE = `<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+  <symbol id="i-book" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h6a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h7z"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
   <symbol id="i-bag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8h12l1 12H5L6 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></symbol>
   <symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/></symbol>
@@ -718,6 +719,15 @@ const breadcrumbLd = (items) => ({
   itemListElement: items.map(([name, path], i) => ({ '@type': 'ListItem', position: i + 1, name, item: `${SITE.url}${path}` })),
 });
 const clip = (text, max) => (text.length > max ? `${text.slice(0, max - 1).replace(/\s+\S*$/, '')}…` : text);
+// "Read on our blog" under Add to Cart: up to 3 live posts about this product, newest first.
+const productPosts = (p) => POSTS.filter((x) => x.productSku === p.sku).slice(0, 3);
+const productBlogHtml = (posts) =>
+  posts.length
+    ? `<aside class="pdp-blog" data-pdp-blog aria-label="From our blog">
+        <p class="pdp-blog-kicker">From our blog</p>
+        ${posts.map((x) => `<a class="pdp-blog-link" href="/blog/${x.slug}/">${ic('i-book')}<span>${esc(x.title)}</span><span class="pdp-blog-go" aria-hidden="true">→</span></a>`).join('')}
+      </aside>`
+    : '';
 const relatedTo = (p) => PRODUCTS.filter((x) => x.sku !== p.sku && (x.category === p.category || x.featured)).slice(0, 4);
 
 const productPage = (p) => {
@@ -754,7 +764,7 @@ const productPage = (p) => {
     </section>
     <section class="sec">
       <div class="wrap" id="product-detail-root" data-sku="${esc(p.sku)}">
-        ${productDetail(p, { categoryName: cat?.name || '' })}
+        ${productDetail(p, { categoryName: cat?.name || '', blogHtml: productBlogHtml(productPosts(p)) })}
       </div>
     </section>
     ${related.length ? `<section class="sec sec-ice">
@@ -1023,24 +1033,33 @@ const prescriptionHtml = layout({
     <section class="sec">
       <div class="wrap checkout-grid">
         <div class="rx-box" data-rx-widget>
-          <h2 style="margin:0 0 14px;font-size:20px;">Upload Prescription Files</h2>
-          <form class="form-grid" novalidate>
-            <div class="form-row-2">
-              <div class="field"><label for="rx-name">Full Name *</label><input id="rx-name" name="rxName" required placeholder="Patient or customer full name"></div>
-              <div class="field"><label for="rx-mobile">Mobile Number *</label><input id="rx-mobile" name="rxMobile" type="tel" required placeholder="98XXXXXXXX"></div>
+          <div data-rx-gate hidden>
+            <h2 style="margin:0 0 8px;font-size:20px;">Sign in to send your prescription</h2>
+            <p style="margin:0 0 16px;color:var(--muted);">Prescriptions are for members, so they stay private in your own account. Membership is free and also gives you the member price.</p>
+            <div style="display:flex;flex-wrap:wrap;gap:10px;">
+              <a class="btn btn-primary" href="/register/?next=/prescription/">Register Free</a>
+              <a class="btn btn-line" href="/login/?next=/prescription/">Sign In</a>
             </div>
-            <div class="field"><label for="rx-order-ref">Related Order Reference (if applicable)</label><input id="rx-order-ref" name="rxOrderRef" placeholder="e.g. #JP-20261213-4821"></div>
+          </div>
+          <form class="form-grid" novalidate data-async-form hidden>
+            <h2 style="margin:0;font-size:20px;">Upload Prescription Files</h2>
+            <div class="form-row-2">
+              <div class="field"><label for="rx-name">Patient Name *</label><input id="rx-name" name="rxName" required autocomplete="name" placeholder="Patient or customer full name"></div>
+              <div class="field"><label for="rx-mobile">Mobile Number *</label><input id="rx-mobile" name="rxMobile" type="tel" required autocomplete="tel" placeholder="98XXXXXXXX"></div>
+            </div>
+            <div class="field"><label for="rx-order-ref">Related Order Reference (if applicable)</label><input id="rx-order-ref" name="rxOrderRef" maxlength="40" placeholder="e.g. JP-20261213-4821"></div>
             <label class="rx-dropzone" for="rx-file-main">
               <strong>Choose or Capture Prescription File(s)</strong>
-              <span style="display:block;font-size:13px;color:var(--muted);margin-top:4px;">Accepted: JPG, JPEG, PNG, PDF · Max 10 MB per file · Multiple files allowed</span>
+              <span style="display:block;font-size:13px;color:var(--muted);margin-top:4px;">Accepted: JPG, JPEG, PNG, PDF · Max 10 MB per file · Up to 5 files</span>
             </label>
             <input id="rx-file-main" data-rx-input type="file" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf" multiple class="sr-only">
             <ul data-rx-list class="rx-file-list"></ul>
-            <div class="field"><label for="rx-notes">Additional Notes</label><textarea id="rx-notes" name="rxNotes" rows="3" placeholder="Dosage duration, pickup vs delivery, or questions for our pharmacist"></textarea></div>
+            <div class="field"><label for="rx-notes">Additional Notes</label><textarea id="rx-notes" name="rxNotes" rows="3" maxlength="500" placeholder="Dosage duration, pickup vs delivery, or questions for our pharmacist"></textarea></div>
             <label class="check-label"><input type="checkbox" name="rxConsent"> I consent to Jaimini Pharmacy storing and reviewing my prescription privately for healthcare dispensing only.</label>
-            <div data-rx-err class="alert alert-err" hidden></div>
-            <div data-rx-out class="alert alert-ok" hidden></div>
-            <button type="submit" class="btn btn-primary">Submit Prescription Securely</button>
+            <div data-rx-err class="alert alert-err" hidden role="alert"></div>
+            <div data-rx-out class="alert alert-ok" hidden role="status"></div>
+            <button type="submit" class="btn btn-wa">${ic('i-wa')}<span>Send Prescription on WhatsApp</span></button>
+            <p style="margin:0;font-size:13px;color:var(--muted);">One tap saves your files privately to your account and opens WhatsApp with your prescription reference.</p>
           </form>
         </div>
 
@@ -1049,9 +1068,9 @@ const prescriptionHtml = layout({
             <h3 style="margin-top:0;color:var(--blue);font-size:17px;">File Security &amp; Privacy Standards</h3>
             <ul style="margin:10px 0 0;padding-left:18px;color:var(--muted);display:grid;gap:6px;font-size:14px;">
               <li>Extension &amp; actual MIME type verified before acceptance.</li>
-              <li>Maximum 10 MB per file; remove or replace files freely before submission.</li>
+              <li>Up to 5 files of 10 MB each; remove or replace files freely before sending.</li>
               <li>Stored privately — <strong>never</strong> exposed via public media URLs or WhatsApp links.</li>
-              <li>WhatsApp receives only your Order Reference noting private review in the Admin Dashboard.</li>
+              <li>WhatsApp receives only your prescription reference (RX-…), never the files.</li>
             </ul>
           </div>
           <div class="policy-card">
@@ -1277,6 +1296,7 @@ const blogIndexHtml = layout({
 function postPage(post) {
   const url = `${SITE.url}/blog/${post.slug}/`;
   const related = POSTS.filter((o) => o.slug !== post.slug && o.labels.some((l) => post.labels.includes(l))).slice(0, 3);
+  const postProduct = post.productSku ? PRODUCTS.find((p) => p.sku === post.productSku) : null;
   return layout({
     title: `${post.title} | ${SITE.titleCaseName}`,
     description: postSummary(post),
@@ -1309,6 +1329,11 @@ function postPage(post) {
       <div class="wrap post-wrap sec">
         ${post.cover ? `<figure class="post-cover"><img src="${esc(post.cover.large)}" alt="${esc(post.cover.alt)}" width="1200" height="628" fetchpriority="high"></figure>` : ''}
         <div class="post-body">${renderPost(post.body)}</div>
+        ${postProduct ? `<a class="post-product" href="${productUrl(postProduct)}">
+          ${postProduct.img ? `<img src="${esc(postProduct.img)}" alt="" width="72" height="72" loading="lazy">` : ''}
+          <span><span class="post-product-kicker">The product in this post</span><strong>${esc(postProduct.name)}</strong></span>
+          <span class="post-product-go">View product →</span>
+        </a>` : ''}
         <p class="post-note">General information, not a replacement for advice from your doctor or pharmacist.</p>
         <a class="btn btn-wa post-ask" href="${whatsAppUrl(`Namaste ${SITE.titleCaseName}, I read "${post.title}" on your website and have a question.`)}" target="_blank" rel="noopener">${ic('i-wa')}<span>Ask our pharmacist about this</span></a>
       </div>

@@ -1,5 +1,5 @@
 import 'server-only';
-import { aliasedTable, and, count, desc, eq, ilike, ne, sql, type SQL } from 'drizzle-orm';
+import { aliasedTable, and, asc, count, desc, eq, ilike, isNull, ne, sql, type SQL } from 'drizzle-orm';
 import { notFound } from 'next/navigation';
 import { cache } from 'react';
 import { z } from 'zod';
@@ -72,6 +72,17 @@ export const getPost = cache(async (id: string) => {
 export type Post = NonNullable<Awaited<ReturnType<typeof getPost>>>;
 
 /** The post for an editor page, or the 404 page (also for a malformed id). */
+/** Every product that can be linked from a post, for the editor's "Related product" picker. */
+export async function blogProductOptions() {
+  const p = t.productsInJaimini;
+  return db
+    .select({ id: p.id, name: p.name, sku: p.sku, categoryId: p.categoryId, subcategoryId: p.subcategoryId })
+    .from(p)
+    .where(isNull(p.archivedAt))
+    .orderBy(asc(sql`lower(${p.name})`));
+}
+export type BlogProductOption = Awaited<ReturnType<typeof blogProductOptions>>[number];
+
 export async function postOr404(rawId: string) {
   const id = z.uuid().safeParse(rawId);
   const post = id.success ? await getPost(id.data) : null;

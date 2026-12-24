@@ -159,6 +159,8 @@ export const postInput = (supabaseUrl: string) =>
       .transform(cleanLabels)
       .pipe(z.array(z.string().max(40, 'Keep each label under 40 characters.')).max(10, 'Use up to 10 labels.')),
     coverPath: z.string().regex(COVER_PATH, 'The cover photo is not valid.').nullable(),
+    // The product this post is about (optional). Undefined keeps what is saved, e.g. from an old browser backup.
+    productId: z.uuid('Pick the related product again.').nullable().optional(),
     coverAlt: z
       .string()
       .trim()

@@ -79,8 +79,9 @@ async function request(path, { method = 'GET', body } = {}) {
     const res = await fetch(`${API_URL}${path}`, {
       method,
       credentials: 'include',
-      headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      // FormData (file uploads) sets its own multipart Content-Type.
+      headers: body !== undefined && !(body instanceof FormData) ? { 'Content-Type': 'application/json' } : undefined,
+      body: body === undefined || body instanceof FormData ? body : JSON.stringify(body),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -168,4 +169,14 @@ export async function createMemberOrder({ orderRef, items, fulfillment, address,
     method: 'POST',
     body: { orderRef, items, fulfillment, address, notes, name, email, phone },
   });
+}
+
+/** The signed-in member's prescriptions, newest first. */
+export async function fetchMemberPrescriptions() {
+  return request('/api/member/prescriptions');
+}
+
+/** Sends a prescription (FormData: name, phone, orderRef, notes, files) to the pharmacy's private store. */
+export async function sendMemberPrescription(formData) {
+  return request('/api/member/prescriptions', { method: 'POST', body: formData });
 }

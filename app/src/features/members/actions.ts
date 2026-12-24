@@ -8,11 +8,13 @@ import { INVALID, fail, type ActionResult } from '@/lib/action';
 import { env } from '@/lib/env';
 import { hashToken, newOpaqueToken } from './crypto';
 import { canTransitionOrderStatus } from './orders';
+import { RX_STATUSES, RX_STATUS_LABEL } from './prescriptions';
 
 const m = t.membersInJaimini;
 const s = t.memberSessionsInJaimini;
 const r = t.memberPasswordResetsInJaimini;
 const o = t.memberOrdersInJaimini;
+const rx = t.memberPrescriptionsInJaimini;
 const Id = z.uuid();
 const RESET_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 
@@ -137,5 +139,39 @@ export async function createMemberResetLink(input: { memberId: string }): Promis
     revalidatePath('/members');
     revalidatePath(`/members/${target.id}`);
     return { ok: true, link: `${origin}/login/?reset=${token}` } as const;
+  });
+}
+
+/** A pharmacist marks a prescription as checked, rejected or needing more information. */
+export async function updatePrescriptionStatus(input: { prescriptionId: string; status: string; staffNote?: string }): Promise<ActionResult> {
+  const me = await requireStaff('prescriptions.review');
+  const parsed = z
+    .object({
+      prescriptionId: Id,
+      status: z.enum(RX_STATUSES),
+      staffNote: z.string().trim().max(300, 'Keep the note under 300 characters.').optional(),
+    })
+    .safeParse(input);
+  if (!parsed.success) return INVALID;
+
+  return withActor(me, async (tx) => {
+    const [target] = await tx
+      .select({ id: rx.id, memberId: rx.memberId, rxRef: rx.rxRef, memberName: m.name })
+      .from(rx)
+      .innerJoin(m, eq(m.id, rx.memberId))
+      .where(eq(rx.id, parsed.data.prescriptionId))
+      .for('update');
+    if (!target) return fail('Prescription not found.');
+
+    const note = parsed.data.staffNote?.trim();
+    await tx
+      .update(rx)
+      .set({ status: parsed.data.status, reviewedBy: me.id, reviewedAt: new Date(), ...(note ? { staffNote: note } : {}) })
+      .where(eq(rx.id, target.id));
+    await tx.execute(
+      sql`select jaimini.log_event('member.rx.status', 'member_prescriptions', ${target.id}, ${JSON.stringify({ rxRef: target.rxRef, name: target.memberName, status: RX_STATUS_LABEL[parsed.data.status] })}::jsonb)`
+    );
+    revalidatePath(`/members/${target.memberId}`);
+    return { ok: true } as const;
   });
 }

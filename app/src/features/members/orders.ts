@@ -63,6 +63,9 @@ export function generateOrderRef(now = new Date()): string {
 }
 
 /** Merges duplicate SKUs from the client payload while capping each line at 999. */
+/** RX-20261224-K7QM: the prescription reference, same shape as an order's. */
+export const generateRxRef = (now = new Date()) => generateOrderRef(now).replace(/^JP-/, 'RX-');
+
 export function mergeRequestedItems(items: RequestedOrderItem[]): RequestedOrderItem[] {
   const map = new Map<string, number>();
   for (const item of items) {

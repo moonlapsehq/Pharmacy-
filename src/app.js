@@ -29,12 +29,13 @@ import {
   resetMemberPassword,
   fetchMemberOrders,
   createMemberOrder,
+  fetchMemberPrescriptions,
+  sendMemberPrescription,
 } from './member.js';
 
 const STORAGE = {
   cart: 'jp_cart_v1',
   orders: 'jp_orders_v1',
-  rx: 'jp_rx_v1',
   orderRefSession: 'jp_active_order_ref_v1',
 };
 
@@ -161,6 +162,12 @@ function initHeroRxQuick() {
   const heroRxInput = document.getElementById('hero-rx-quick-input');
   const heroRxOut = document.getElementById('hero-rx-quick-out');
   if (!heroRxInput || !heroRxOut) return;
+  // Prescriptions are for members: a signed-out visitor goes to Register first, then to the upload form.
+  document.querySelector('label[for="hero-rx-quick-input"]')?.addEventListener('click', (e) => {
+    if (isMember()) return;
+    e.preventDefault();
+    window.location.href = '/register/?next=/prescription/';
+  });
   heroRxInput.addEventListener('change', () => {
     const valid = [];
     const errors = [];
@@ -524,7 +531,9 @@ function renderProductPage() {
     return;
   }
   const memberActive = isMember();
-  root.innerHTML = productDetail(p, { memberActive, categoryName: catName(p.category) });
+  // The blog links come with the built page (the browser has no post list): keep them on re-render.
+  const blogHtml = root.querySelector('[data-pdp-blog]')?.outerHTML || '';
+  root.innerHTML = productDetail(p, { memberActive, categoryName: catName(p.category), blogHtml });
 
   const rel = document.getElementById('pdp-related');
   if (rel) {
@@ -1126,22 +1135,6 @@ async function handleCheckoutSubmit() {
     rxSummary,
   });
 
-  if (memberActive && rxSummary) {
-    const rxLogs = readJson(localStorage, STORAGE.rx, []);
-    if (!rxLogs.some((r) => r.orderRef === finalOrderRef)) {
-      rxLogs.unshift({
-        id: `RX-${Date.now().toString().slice(-6)}`,
-        orderRef: finalOrderRef,
-        name: customer.name,
-        mobile: customer.mobile,
-        files: rxSummary.filenames,
-        status: 'Pending Review',
-        createdAt: new Date().toISOString(),
-      });
-      writeJson(localStorage, STORAGE.rx, rxLogs.slice(0, 20));
-    }
-  }
-
   const url = whatsAppUrl(finalMessage);
   if (statusBox) {
     statusBox.innerHTML = `Order <strong>#${esc(finalOrderRef)}</strong> ready with status <strong>Pending Confirmation</strong>. <a href="${esc(
@@ -1298,8 +1291,9 @@ function renderAuthPages() {
       return;
     }
 
-    const activeTab = accRoot.dataset.tab || 'orders';
-    const rxList = readJson(localStorage, STORAGE.rx, []);
+    // ?tab=rx opens a tab directly (the prescription page links there after sending).
+    const urlTab = new URLSearchParams(window.location.search).get('tab');
+    const activeTab = accRoot.dataset.tab || (['orders', 'profile', 'security', 'rx'].includes(urlTab) ? urlTab : 'orders');
     const initials = member.name
       .trim()
       .split(/\s+/)
@@ -1354,7 +1348,7 @@ function renderAuthPages() {
             Security
           </button>
           <button type="button" class="acct-tab" role="tab" id="tab-rx" aria-controls="panel-rx" aria-selected="${activeTab === 'rx'}" data-acct-tab="rx">
-            Prescriptions <span class="acct-tab-count num" ${rxList.length ? '' : 'hidden'}>${rxList.length}</span>
+            Prescriptions <span class="acct-tab-count num" id="acc-rx-count" hidden></span>
           </button>
         </div>
 
@@ -1428,21 +1422,7 @@ function renderAuthPages() {
               </div>
               <a class="btn btn-primary btn-sm" href="/prescription/">Upload Prescription</a>
             </div>
-            ${
-              rxList.length
-                ? rxList
-                    .map(
-                      (r) => `<div style="padding:12px 14px;border:1px solid var(--line);border-radius:12px;font-size:13.5px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;">
-                        <div>
-                          <strong class="mono">${esc(r.id)}</strong>
-                          <div style="color:var(--muted);margin-top:4px;">Files: ${esc((r.files || []).join(', '))}</div>
-                        </div>
-                        <span class="badge badge-pending">${esc(r.status)}</span>
-                      </div>`
-                    )
-                    .join('')
-                : '<p style="color:var(--muted);margin:0;font-size:14px;">No prescription uploads yet.</p>'
-            }
+            <div id="acc-rx-list" style="display:grid;gap:10px;"><p style="color:var(--muted);margin:0;font-size:14px;">Loading your prescriptions…</p></div>
           </div>
         </section>
       </div>
@@ -1591,6 +1571,38 @@ function renderAuthPages() {
       });
     };
 
+    // Prescriptions come from the pharmacy's private store, with the pharmacist's status and note.
+    const RX_BADGE = { pending: 'badge-pending', clarify: 'badge-pending', verified: 'badge-otc', rejected: 'badge-excluded' };
+    fetchMemberPrescriptions().then((res) => {
+      const box = document.getElementById('acc-rx-list');
+      const countEl = document.getElementById('acc-rx-count');
+      if (!box) return;
+      if (!res.ok) {
+        box.innerHTML = `<p class="alert alert-err" style="margin:0;">${esc(res.error || 'Could not load your prescriptions right now.')}</p>`;
+        return;
+      }
+      const list = res.data?.prescriptions || [];
+      if (countEl) {
+        countEl.textContent = String(list.length);
+        countEl.hidden = !list.length;
+      }
+      box.innerHTML = list.length
+        ? list
+            .map(
+              (r) => `<div style="padding:12px 14px;border:1px solid var(--line);border-radius:12px;font-size:13.5px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;">
+                <div style="min-width:0;">
+                  <strong class="mono">${esc(r.rxRef)}</strong>
+                  <span style="color:var(--muted);"> · ${esc(orderTimeFmt.format(new Date(r.createdAt)))}</span>
+                  <div style="color:var(--muted);margin-top:4px;">For ${esc(r.name)} · Files: ${esc(r.files.map((f) => f.name).join(', '))}</div>
+                  ${r.staffNote ? `<div style="margin-top:6px;"><strong>Pharmacist note:</strong> ${esc(r.staffNote)}</div>` : ''}
+                </div>
+                <span class="badge ${RX_BADGE[r.status] || 'badge-pending'}" style="align-self:flex-start;">${esc(r.statusLabel)}</span>
+              </div>`
+            )
+            .join('')
+        : '<p style="color:var(--muted);margin:0;font-size:14px;">No prescriptions sent yet.</p>';
+    });
+
     fetchMemberOrders().then((res) => {
       if (res.ok && res.data) {
         renderOrdersPanel(res.data.orders || [], res.data.stats || { total: 0, pending: 0, approved: 0, completed: 0, savings: 0 });
@@ -1653,8 +1665,23 @@ function renderAuthPages() {
 }
 
 // --- Prescription Upload Widget ---
+// Members only. One tap saves the files to the pharmacy's private store (shown in the member's
+// dashboard profile) and opens WhatsApp with the RX reference. Signed-out visitors see Register / Sign In.
+const RX_MAX_FILES = 5;
 function bindRxWidgets() {
   document.querySelectorAll('[data-rx-widget]').forEach((widget) => {
+    const gate = widget.querySelector('[data-rx-gate]');
+    const form = widget.querySelector('form');
+    const member = getMember();
+    if (gate) gate.hidden = Boolean(member);
+    if (form) form.hidden = !member;
+    if (member && form) {
+      // Fill in the member's own details once; the patient may be someone else, so they stay editable.
+      const nameEl = form.querySelector('[name="rxName"]');
+      const mobileEl = form.querySelector('[name="rxMobile"]');
+      if (nameEl && !nameEl.value) nameEl.value = member.name || '';
+      if (mobileEl && !mobileEl.value) mobileEl.value = member.phone || '';
+    }
     if (widget.dataset.bound) return;
     widget.dataset.bound = '1';
 
@@ -1662,8 +1689,12 @@ function bindRxWidgets() {
     const listEl = widget.querySelector('[data-rx-list]');
     const errEl = widget.querySelector('[data-rx-err]');
     const outEl = widget.querySelector('[data-rx-out]');
-    const form = widget.querySelector('form');
     const selectedFiles = [];
+    const showErr = (msg) => {
+      if (!errEl) return;
+      errEl.textContent = msg;
+      errEl.hidden = false;
+    };
 
     const drawFiles = () => {
       if (!listEl) return;
@@ -1688,77 +1719,76 @@ function bindRxWidgets() {
       const bad = [];
       for (const file of input.files) {
         const res = validateRxFile(file);
-        if (res.ok) selectedFiles.push(res);
-        else bad.push(res.error);
+        if (!res.ok) bad.push(res.error);
+        else if (selectedFiles.length >= RX_MAX_FILES) bad.push(`Up to ${RX_MAX_FILES} files at a time: "${res.cleanName}" was left out.`);
+        else selectedFiles.push({ ...res, file });
       }
-      if (bad.length && errEl) {
-        errEl.textContent = bad.join(' ');
-        errEl.hidden = false;
-      }
+      if (bad.length) showErr(bad.join(' '));
       input.value = '';
       drawFiles();
     });
 
-    form?.addEventListener('submit', (e) => {
+    form?.addEventListener('submit', async (e) => {
       e.preventDefault();
+      const submitBtn = form.querySelector('[type="submit"]');
+      if (submitBtn?.disabled) return; // already sending
       if (errEl) errEl.hidden = true;
+      if (outEl) outEl.hidden = true;
       const name = form.querySelector('[name="rxName"]')?.value.trim() || '';
       const mobile = form.querySelector('[name="rxMobile"]')?.value.trim() || '';
       const orderRef = form.querySelector('[name="rxOrderRef"]')?.value.trim() || '';
       const notes = form.querySelector('[name="rxNotes"]')?.value.trim() || '';
       const consent = form.querySelector('[name="rxConsent"]')?.checked;
 
-      if (!name || mobile.length < 7) {
-        errEl.textContent = 'Please enter your Full Name and valid Mobile Number.';
-        errEl.hidden = false;
-        return;
+      if (!isMember()) return void (window.location.href = '/login/?next=/prescription/');
+      if (!name || mobile.replace(/\D/g, '').length < 7) return showErr('Please enter the Patient Name and a valid Mobile Number.');
+      if (!selectedFiles.length) return showErr('Please attach at least one JPG, JPEG, PNG, or PDF prescription file (max 10 MB).');
+      if (!consent) return showErr('Please tick the prescription privacy and pharmacist review consent box.');
+
+      const data = new FormData();
+      data.append('name', name);
+      data.append('phone', mobile);
+      if (orderRef) data.append('orderRef', orderRef);
+      if (notes) data.append('notes', notes);
+      for (const f of selectedFiles) data.append('files', f.file, f.cleanName);
+
+      setBtnLoading(submitBtn, true);
+      let res;
+      try {
+        res = await sendMemberPrescription(data);
+      } finally {
+        setBtnLoading(submitBtn, false);
       }
-      if (!selectedFiles.length) {
-        errEl.textContent = 'Please attach at least one JPG, JPEG, PNG, or PDF prescription file (max 10 MB).';
-        errEl.hidden = false;
-        return;
-      }
-      if (!consent) {
-        errEl.textContent = 'Please tick the prescription privacy and human pharmacist review consent box.';
-        errEl.hidden = false;
-        return;
+      if (!res.ok) {
+        if (res.status === 401) return void (window.location.href = '/login/?next=/prescription/');
+        return showErr(`${res.error} Nothing was sent.`);
       }
 
-      const rxId = `RX-${Date.now().toString().slice(-6)}`;
-      const rxLogs = readJson(localStorage, STORAGE.rx, []);
-      rxLogs.unshift({
-        id: rxId,
-        orderRef: orderRef || 'Direct Prescription Inquiry',
-        name,
-        mobile,
-        files: selectedFiles.map((f) => f.cleanName),
-        status: 'Pending Review',
-        createdAt: new Date().toISOString(),
-      });
-      writeJson(localStorage, STORAGE.rx, rxLogs.slice(0, 20));
-
+      const rx = res.data.prescription;
       const waMsg = [
         `Namaste ${SITE.titleCaseName} (${SITE.nepaliName}),`,
-        `I have submitted a private prescription inquiry (${rxId}).`,
-        `Name: ${name}`,
-        `Mobile: ${mobile}`,
-        orderRef ? `Related Order Ref: ${orderRef}` : null,
-        `Files Attached Privately: ${selectedFiles.length} file(s) — please review securely in the Pharmacy Admin Dashboard (no public link shared).`,
-        notes ? `Notes: ${notes}` : null,
-        'Status: Pending Review by authorized pharmacy staff.',
+        `I have sent my prescription ${rx.rxRef} from your website.`,
+        `Patient: ${rx.name}`,
+        `Mobile: ${rx.phone}`,
+        rx.orderRef ? `Order Ref: ${rx.orderRef}` : null,
+        `Files: ${rx.files.length} (saved privately in my member account)`,
+        rx.notes ? `Notes: ${rx.notes}` : null,
+        'Please check it and reply here.',
       ]
         .filter(Boolean)
         .join('\n');
 
       if (outEl) {
-        outEl.innerHTML = `<strong>Prescription Received Privately (${esc(rxId)}) — Status: Pending Review</strong>
-          <p style="margin:6px 0 10px;">Files (${selectedFiles.map((f) => esc(f.cleanName)).join(', ')}) are stored privately without public URLs for authorized pharmacist review only.</p>
-          <a class="btn btn-wa btn-sm" href="${esc(whatsAppUrl(waMsg))}" target="_blank" rel="noopener">Notify Pharmacy on WhatsApp</a>`;
+        outEl.innerHTML = `<strong>Prescription ${esc(rx.rxRef)} sent: Pending Review</strong>
+          <p style="margin:6px 0 0;">It is saved privately in your account and our pharmacist will check it. See it any time under <a href="/account/?tab=rx" style="font-weight:700;color:var(--blue);">Your account › Prescriptions</a>.</p>`;
         outEl.hidden = false;
       }
       selectedFiles.length = 0;
-      form.reset();
+      form.querySelector('[name="rxOrderRef"]').value = '';
+      form.querySelector('[name="rxNotes"]').value = '';
+      form.querySelector('[name="rxConsent"]').checked = false;
       drawFiles();
+      openWhatsApp(whatsAppUrl(waMsg));
     });
   });
 }

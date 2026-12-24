@@ -3,13 +3,17 @@ import { and, asc, count, desc, eq, gte, inArray, lt, not, sql, type SQL } from 
 import { z } from 'zod';
 import { db, t } from '@/db';
 import { nepalToUtc } from '@/lib/format';
+import { signedDownloadUrls } from '@/lib/storage';
 import { serializeMemberOrder } from './orders';
+import type { RxStatus } from './prescriptions';
 import type { MemberListQuery } from './schema';
 
 const m = t.membersInJaimini;
 const o = t.memberOrdersInJaimini;
 const oi = t.memberOrderItemsInJaimini;
 const u = t.usersInJaimini;
+const rx = t.memberPrescriptionsInJaimini;
+const rf = t.memberPrescriptionFilesInJaimini;
 
 // Outer-row references inside correlated subqueries must name the table in full so Postgres
 // doesn't resolve a bare "id" to the subquery table's own id column.
@@ -179,6 +183,8 @@ export async function getMemberProfile(rawId: string) {
     itemsByOrder.set(item.orderId, list);
   }
 
+  const prescriptions = await memberPrescriptions(member.id);
+
   return {
     member: {
       ...member,
@@ -191,7 +197,47 @@ export async function getMemberProfile(rawId: string) {
       ...serializeMemberOrder(row, itemsByOrder.get(row.id) ?? []),
       reviewedByName: row.reviewedByName ?? null,
     })),
+    prescriptions,
   };
+}
+
+/** A member's prescriptions with links that open each private file for 30 minutes. */
+async function memberPrescriptions(memberId: string) {
+  const rows = await db
+    .select({
+      id: rx.id,
+      rxRef: rx.rxRef,
+      status: rx.status,
+      patientName: rx.patientName,
+      phone: rx.phone,
+      orderRef: rx.orderRef,
+      notes: rx.notes,
+      staffNote: rx.staffNote,
+      reviewedAt: rx.reviewedAt,
+      reviewedByName: u.name,
+      createdAt: rx.createdAt,
+    })
+    .from(rx)
+    .leftJoin(u, eq(u.id, rx.reviewedBy))
+    .where(eq(rx.memberId, memberId))
+    .orderBy(desc(rx.createdAt))
+    .limit(100);
+  if (!rows.length) return [];
+
+  const files = await db.select().from(rf).where(inArray(rf.prescriptionId, rows.map((r) => r.id))).orderBy(asc(rf.position));
+  // If storage can't sign right now, the page still loads and says the files can't be opened.
+  const urls = await signedDownloadUrls('jaimini-rx', files.map((f) => f.path), 1800).catch(() => new Map<string, string>());
+
+  return rows.map((r) => ({
+    ...r,
+    status: r.status as RxStatus,
+    reviewedByName: r.reviewedByName ?? null,
+    reviewedAt: r.reviewedAt?.toISOString() ?? null,
+    createdAt: r.createdAt.toISOString(),
+    files: files
+      .filter((f) => f.prescriptionId === r.id)
+      .map((f) => ({ id: f.id, kind: f.kind as 'image' | 'pdf', name: f.originalName, bytes: f.bytes, width: f.width, height: f.height, url: urls.get(f.path) ?? null })),
+  }));
 }
 
 export type MemberRow = Awaited<ReturnType<typeof listMembers>>['rows'][number];

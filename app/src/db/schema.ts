@@ -156,6 +156,7 @@ export const blogPostsInJaimini = jaimini.table("blog_posts", {
 	authorId: uuid("author_id"),
 	approvedBy: uuid("approved_by"),
 	reviewerName: text("reviewer_name"),
+	productId: uuid("product_id"),
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
 }, (table) => [
@@ -169,6 +170,11 @@ export const blogPostsInJaimini = jaimini.table("blog_posts", {
 			columns: [table.authorId],
 			foreignColumns: [usersInJaimini.id],
 			name: "blog_posts_author_id_fkey"
+		}).onDelete("set null"),
+	foreignKey({
+			columns: [table.productId],
+			foreignColumns: [productsInJaimini.id],
+			name: "blog_posts_product_id_fkey"
 		}).onDelete("set null"),
 	unique("blog_posts_slug_key").on(table.slug),
 	pgPolicy("jaimini_app_access", { as: "permissive", for: "all", to: ["jaimini_app"], using: sql`true`, withCheck: sql`true`  }),
@@ -490,4 +496,59 @@ export const memberOrderItemsInJaimini = jaimini.table("member_order_items", {
 	check("member_order_items_qty_check", sql`(qty >= 1) AND (qty <= 999)`),
 	check("member_order_items_sku_check", sql`(length(sku) >= 1) AND (length(sku) <= 40)`),
 	check("member_order_items_unit_price_check", sql`(unit_price IS NULL) OR (unit_price >= (0)::numeric)`),
+]);
+
+export const memberPrescriptionsInJaimini = jaimini.table("member_prescriptions", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	rxRef: text("rx_ref").notNull(),
+	memberId: uuid("member_id").notNull(),
+	patientName: text("patient_name").notNull(),
+	phone: text().notNull(),
+	orderRef: text("order_ref"),
+	notes: text(),
+	status: text().default('pending').notNull(),
+	staffNote: text("staff_note"),
+	reviewedBy: uuid("reviewed_by"),
+	reviewedAt: timestamp("reviewed_at", { withTimezone: true, mode: 'date' }),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+}, (table) => [
+	index("member_prescriptions_member_created_idx").using("btree", table.memberId.asc().nullsLast().op("uuid_ops"), table.createdAt.desc().nullsFirst().op("timestamptz_ops")),
+	index("member_prescriptions_status_idx").using("btree", table.status.asc().nullsLast().op("text_ops"), table.createdAt.desc().nullsFirst().op("timestamptz_ops")),
+	foreignKey({
+			columns: [table.memberId],
+			foreignColumns: [membersInJaimini.id],
+			name: "member_prescriptions_member_id_fkey"
+		}).onDelete("cascade"),
+	foreignKey({
+			columns: [table.reviewedBy],
+			foreignColumns: [usersInJaimini.id],
+			name: "member_prescriptions_reviewed_by_fkey"
+		}).onDelete("set null"),
+	unique("member_prescriptions_rx_ref_key").on(table.rxRef),
+	pgPolicy("jaimini_app_access", { as: "permissive", for: "all", to: ["jaimini_app"], using: sql`true`, withCheck: sql`true` }),
+	check("member_prescriptions_rx_ref_check", sql`rx_ref ~ '^RX-[0-9]{8}-[A-Z0-9]{4,8}$'::text`),
+	check("member_prescriptions_status_check", sql`status = ANY (ARRAY['pending'::text, 'verified'::text, 'clarify'::text, 'rejected'::text])`),
+]);
+
+export const memberPrescriptionFilesInJaimini = jaimini.table("member_prescription_files", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	prescriptionId: uuid("prescription_id").notNull(),
+	position: integer().notNull(),
+	path: text().notNull(),
+	kind: text().notNull(),
+	originalName: text("original_name").notNull(),
+	bytes: integer().notNull(),
+	width: integer(),
+	height: integer(),
+}, (table) => [
+	foreignKey({
+			columns: [table.prescriptionId],
+			foreignColumns: [memberPrescriptionsInJaimini.id],
+			name: "member_prescription_files_prescription_id_fkey"
+		}).onDelete("cascade"),
+	unique("member_prescription_files_path_key").on(table.path),
+	unique("member_prescription_files_prescription_id_position_key").on(table.prescriptionId, table.position),
+	pgPolicy("jaimini_app_access", { as: "permissive", for: "all", to: ["jaimini_app"], using: sql`true`, withCheck: sql`true` }),
+	check("member_prescription_files_kind_check", sql`kind = ANY (ARRAY['image'::text, 'pdf'::text])`),
 ]);

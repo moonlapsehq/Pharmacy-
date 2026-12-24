@@ -6,7 +6,8 @@ import { Button } from '@/components/ui/button';
 import { requireStaff } from '@/features/auth/dal';
 import { PostEditor } from '@/features/blog/components/post-editor';
 import { PostStatus } from '@/features/blog/components/post-status';
-import { postOr404 } from '@/features/blog/queries';
+import { blogProductOptions, postOr404 } from '@/features/blog/queries';
+import { categoryOptions } from '@/features/categories/queries';
 import { UNTITLED } from '@/features/blog/schema';
 import { liveState } from '@/features/blog/workflow';
 import { env } from '@/lib/env';
@@ -15,7 +16,7 @@ export const metadata: Metadata = { title: 'Edit post' };
 
 export default async function EditPostPage({ params }: PageProps<'/blog/[id]'>) {
   const me = await requireStaff('blog.write');
-  const post = await postOr404((await params).id);
+  const [post, products, categories] = await Promise.all([postOr404((await params).id), blogProductOptions(), categoryOptions()]);
   const iso = (d: Date | null) => d?.toISOString() ?? null;
 
   return (
@@ -34,6 +35,7 @@ export default async function EditPostPage({ params }: PageProps<'/blog/[id]'>) 
       <PostEditor
         key={post.updatedAt.toISOString()}
         supabaseUrl={env.SUPABASE_URL}
+        catalog={{ products, categories: categories.map(({ id, name, subcategories }) => ({ id, name, subcategories })) }}
         me={{ id: me.id, role: me.role, name: me.name }}
         post={{
           id: post.id,
@@ -42,6 +44,7 @@ export default async function EditPostPage({ params }: PageProps<'/blog/[id]'>) 
           labels: post.labels,
           coverPath: post.coverPath,
           coverAlt: post.coverAlt,
+          productId: post.productId,
           slug: post.slug,
           body: post.body,
           status: post.status,

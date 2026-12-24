@@ -55,6 +55,7 @@ export async function GET(req: Request) {
   const catPct = new Map(cats.map((x) => [x.id, x.memberDiscountPct]));
   const slugOf = new Map(cats.map((x) => [x.id, x.slug]));
   const subName = new Map(subs.map((s) => [s.id, s.name]));
+  const skuOf = new Map(rows.map((r) => [r.id, r.sku]));
 
   const banner = await bannerSlides();
 
@@ -108,6 +109,8 @@ export async function GET(req: Request) {
       body: x.body,
       cover: x.coverPath ? { small: productImageUrl(env.SUPABASE_URL, x.coverPath, 600), large: productImageUrl(env.SUPABASE_URL, x.coverPath, 1200), alt: x.coverAlt } : null,
       reviewerName: x.reviewerName,
+      // The product the post is about, only while that product is on the website.
+      productSku: (x.productId && skuOf.get(x.productId)) || null,
       publishedAt: x.publishAt!.toISOString(),
       updatedAt: x.updatedAt.toISOString(),
     })),

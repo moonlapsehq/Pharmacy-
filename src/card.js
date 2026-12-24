@@ -77,7 +77,8 @@ export function productCard(p, { memberActive = false, qty = 0 } = {}) {
 }
 
 /** The product page body, shared by the static build (one page per product) and the browser (member prices). */
-export function productDetail(p, { memberActive = false, categoryName = '' } = {}) {
+/** `blogHtml`: the build's "Read on our blog" links for this product, shown under Add to Cart. */
+export function productDetail(p, { memberActive = false, categoryName = '', blogHtml = '' } = {}) {
   const priced = hasPrice(p);
   const rate = memberRate(p);
   const eligible = rate > 0;
@@ -136,6 +137,7 @@ export function productDetail(p, { memberActive = false, categoryName = '' } = {
           <button type="button" class="btn btn-primary" data-add-sku="${esc(p.sku)}" data-open-drawer>Add to Cart</button>
           ${p.rxRequired ? '<a class="btn btn-line" href="/prescription/">Upload Prescription</a>' : ''}
         </div>
+        ${blogHtml}
 
         ${notes.length ? `<div class="policy-card" style="display:grid;gap:10px;">
           ${notes.map(([k, v]) => `<div><strong>${k}:</strong> <span style="color:var(--muted);">${esc(v)}</span></div>`).join('')}

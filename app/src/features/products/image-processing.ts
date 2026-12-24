@@ -45,3 +45,23 @@ export async function makeProductImages(buf: Buffer, sizes: readonly number[] = 
   }
   return out;
 }
+
+/**
+ * A prescription photo, kept readable: upright, at most 2400 px on its long side, re-encoded as
+ * WebP so hidden content and metadata (EXIF, GPS location) are dropped.
+ */
+export async function makeDocumentImage(buf: Buffer) {
+  const kind = sniff(buf);
+  if (kind !== 'jpeg' && kind !== 'png' && kind !== 'webp') throw new BadImage('Only JPG or PNG photos can be used.');
+  try {
+    const { data, info } = await sharp(buf, { limitInputPixels: 50_000_000, failOn: 'error', animated: false })
+      .rotate()
+      .resize(2400, 2400, { fit: 'inside', withoutEnlargement: true })
+      .flatten({ background: '#ffffff' })
+      .webp({ quality: 85 })
+      .toBuffer({ resolveWithObject: true });
+    return { data, width: info.width, height: info.height };
+  } catch {
+    throw new BadImage('This photo file is damaged or not a real image.');
+  }
+}

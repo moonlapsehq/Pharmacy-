@@ -9,15 +9,19 @@ import { Label } from '@/components/ui/label';
 import { productImageUrl } from '@/features/products/photos';
 import { fieldCls } from '@/lib/ui';
 import { cleanLabels } from '../schema';
+import { RelatedProduct, type PickerCatalog } from './related-product';
 import { uploadBlogPhoto } from './upload-photo';
 
-export type Settings = { coverPath: string | null; coverAlt: string; labels: string; excerpt: string; slug: string };
+export type { PickerCatalog };
 
-/** The right-hand column: cover photo, labels, search description and web address. */
+export type Settings = { coverPath: string | null; coverAlt: string; productId: string | null; labels: string; excerpt: string; slug: string };
+
+/** The right-hand column: cover photo, related product, labels, search description and web address. */
 export function PostSettings({
   postId,
   supabaseUrl,
   value,
+  catalog,
   onChange,
   disabled,
   slugLocked,
@@ -25,6 +29,7 @@ export function PostSettings({
   postId: string;
   supabaseUrl: string;
   value: Settings;
+  catalog: PickerCatalog;
   onChange: (patch: Partial<Settings>) => void;
   disabled: boolean;
   slugLocked: boolean;
@@ -84,6 +89,7 @@ export function PostSettings({
         </CardContent>
       </Card>
 
+      <RelatedProduct catalog={catalog} value={value.productId} disabled={disabled} onChange={(productId) => onChange({ productId })} />
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Labels and search</CardTitle>

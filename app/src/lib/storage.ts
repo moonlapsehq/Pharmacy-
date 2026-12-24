@@ -60,6 +60,22 @@ export async function list(bucket: Bucket, folder: string) {
   return ((await res.json()) as { name: string }[]).map((f) => `${folder}/${f.name}`);
 }
 
+/** Links that open private files for a short time (default 10 minutes), keyed by path. */
+export async function signedDownloadUrls(bucket: Bucket, paths: string[], expiresIn = 600) {
+  if (!paths.length) return new Map<string, string>();
+  const res = await ok(
+    await fetch(`${base}/object/sign/${bucket}`, {
+      method: 'POST',
+      headers: { ...auth, 'content-type': 'application/json' },
+      body: JSON.stringify({ expiresIn, paths }),
+      cache: 'no-store',
+    }),
+    'sign download'
+  );
+  const rows = (await res.json()) as { path: string | null; signedURL: string | null }[];
+  return new Map(rows.filter((r) => r.path && r.signedURL).map((r) => [r.path!, `${base}${r.signedURL}`]));
+}
+
 export class TooLarge extends Error {}
 
 export const storageOrigin = new URL(env.SUPABASE_URL).origin;

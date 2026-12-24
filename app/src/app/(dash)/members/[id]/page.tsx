@@ -18,6 +18,7 @@ export default async function MemberProfilePage({ params }: PageProps<'/members/
       data={data}
       canManage={can(me.role, 'members.manage')}
       canOrders={can(me.role, 'members.orders')}
+      canReviewRx={can(me.role, 'prescriptions.review')}
     />
   );
 }

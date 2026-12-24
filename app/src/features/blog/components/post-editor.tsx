@@ -12,7 +12,7 @@ import { UNTITLED, postSlug, wordCount, type PostDoc } from '../schema';
 import { allowed, type PostOp, type PostStatus } from '../workflow';
 import { postExtensions } from './editor-extensions';
 import { EditorToolbar } from './editor-toolbar';
-import { PostSettings, type Settings } from './post-settings';
+import { PostSettings, type PickerCatalog, type Settings } from './post-settings';
 import { PublishBox } from './publish-box';
 
 export type EditorPost = {
@@ -22,6 +22,7 @@ export type EditorPost = {
   labels: string[];
   coverPath: string | null;
   coverAlt: string | null;
+  productId: string | null;
   slug: string;
   body: PostDoc;
   status: PostStatus;
@@ -52,7 +53,7 @@ const OP_DONE: Record<Op, string> = {
  * The post editor. Drafts save themselves 3 s after the last change; a published post saves only with
  * "Update". Every save carries the version it started from, so two people can't overwrite each other.
  */
-export function PostEditor({ post, me, supabaseUrl }: { post: EditorPost; me: Me; supabaseUrl: string }) {
+export function PostEditor({ post, me, supabaseUrl, catalog }: { post: EditorPost; me: Me; supabaseUrl: string; catalog: PickerCatalog }) {
   const router = useRouter();
   const canEdit = allowed('edit', me, post);
   const autosaves = canEdit && (post.status === 'draft' || post.status === 'review');
@@ -61,6 +62,7 @@ export function PostEditor({ post, me, supabaseUrl }: { post: EditorPost; me: Me
   const [settings, setSettings] = useState<Settings>({
     coverPath: post.coverPath,
     coverAlt: post.coverAlt ?? '',
+    productId: post.productId,
     labels: post.labels.join(', '),
     excerpt: post.excerpt ?? '',
     slug: post.slug,
@@ -116,6 +118,7 @@ export function PostEditor({ post, me, supabaseUrl }: { post: EditorPost; me: Me
       labels: settings.labels.split(','),
       coverPath: settings.coverPath,
       coverAlt: settings.coverAlt,
+      productId: settings.productId,
       slug: settings.slug,
       // Plain data: the editor's own objects (e.g. node settings) can't be sent to a server action as they are.
       body: JSON.parse(JSON.stringify(editor.getJSON())) as PostDoc,
@@ -153,7 +156,7 @@ export function PostEditor({ post, me, supabaseUrl }: { post: EditorPost; me: Me
 
   function restoreBackup(b: Backup) {
     setTitle(b.title);
-    setSettings(b.settings);
+    setSettings((s) => ({ ...s, ...b.settings })); // a backup from before a field existed keeps that field
     editor?.commands.setContent(b.body);
     setWords(wordCount(b.body));
     setBackup(null);
@@ -281,6 +284,7 @@ export function PostEditor({ post, me, supabaseUrl }: { post: EditorPost; me: Me
           postId={post.id}
           supabaseUrl={supabaseUrl}
           value={settings}
+          catalog={catalog}
           onChange={(patch) => {
             if ('slug' in patch) setSlugAuto(false);
             setSettings((s) => ({ ...s, ...patch }));

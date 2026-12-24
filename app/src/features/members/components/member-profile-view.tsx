@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils';
 import { createMemberResetLink, setMemberActive, signOutMember, updateMemberOrderStatus } from '../actions';
 import type { MemberOrderStatus } from '../orders';
 import type { MemberProfileData } from '../queries';
+import { MemberPrescriptions } from './member-prescriptions';
 import { MemberResetLinkDialog } from './member-reset-link-dialog';
 
 const STATUS_BADGE: Record<MemberOrderStatus, { variant: 'due' | 'in' | 'default' | 'secondary'; label: string }> = {
@@ -33,12 +34,16 @@ export function MemberProfileView({
   data,
   canManage,
   canOrders,
+  canReviewRx,
 }: {
   data: MemberProfileData;
   canManage: boolean;
   canOrders: boolean;
+  canReviewRx: boolean;
 }) {
-  const { member, orders } = data;
+  const { member, orders, prescriptions } = data;
+  const [view, setView] = useState<'orders' | 'rx'>('orders');
+  const pendingRx = prescriptions.filter((p) => p.status === 'pending').length;
   const [filter, setFilter] = useState<'all' | MemberOrderStatus>('all');
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [deactivating, setDeactivating] = useState(false);
@@ -84,6 +89,7 @@ export function MemberProfileView({
               <p className="mt-1 text-sm text-muted-foreground">
                 Verified storefront member · {plural(orders.length, 'order')} placed
                 {counts.pending > 0 ? ` · ${counts.pending} waiting for approval` : ''}
+                {pendingRx > 0 ? ` · ${plural(pendingRx, 'prescription')} to check` : ''}
               </p>
             </div>
           </div>
@@ -172,7 +178,43 @@ export function MemberProfileView({
         </dl>
       </section>
 
+      {/* Orders and prescriptions, one at a time */}
+      <div className="flex gap-1 border-b border-border" role="tablist" aria-label="Member records">
+        {(
+          [
+            ['orders', 'Orders', orders.length],
+            ['rx', 'Prescriptions', prescriptions.length],
+          ] as const
+        ).map(([key, label, n]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={view === key}
+            onClick={() => setView(key)}
+            className={cn(
+              '-mb-px border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors',
+              view === key ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'
+            )}
+          >
+            {label} <span className="num font-normal opacity-80">({n})</span>
+            {key === 'rx' && pendingRx > 0 && <span className="ml-1.5 inline-block size-2 rounded-full bg-amber-500 align-middle" aria-label={`${pendingRx} to check`} />}
+          </button>
+        ))}
+      </div>
+
+      {view === 'rx' && (
+        <section className="grid gap-4">
+          <div>
+            <h2 className="text-lg font-semibold text-foreground">Prescriptions</h2>
+            <p className="text-sm text-muted-foreground">Photos and PDFs this member sent from the website. Only staff can open them, and each link expires after 30 minutes.</p>
+          </div>
+          <MemberPrescriptions data={data} canReview={canReviewRx} waHref={(text) => waHref(member.phoneNormalized, text)} />
+        </section>
+      )}
+
       {/* Member Order History & Approval */}
+      {view === 'orders' && (
       <section className="grid gap-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -386,6 +428,7 @@ export function MemberProfileView({
           </div>
         )}
       </section>
+      )}
 
       <MemberResetLinkDialog link={resetLink} onClose={() => setResetLink(null)} />
       <ConfirmDialog

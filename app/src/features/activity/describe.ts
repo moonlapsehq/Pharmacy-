@@ -57,13 +57,14 @@ export function describe(r: Row): string {
   if (r.action === 'member.order.approved') return `Approved order #${String(after?.orderRef ?? '')} for ${String(after?.name ?? 'member')}`;
   if (r.action === 'member.order.completed') return `Completed order #${String(after?.orderRef ?? '')} for ${String(after?.name ?? 'member')}`;
   if (r.action === 'member.order.cancelled') return `Cancelled order #${String(after?.orderRef ?? '')} for ${String(after?.name ?? 'member')}`;
+  if (r.action === 'member.rx.status') return `Marked prescription ${String(after?.rxRef ?? '')} for ${String(after?.name ?? 'member')} as ${String(after?.status ?? 'reviewed')}`;
   if (r.tableName === 'product_images') return r.action === 'INSERT' ? 'Added a product photo' : r.action === 'DELETE' ? 'Removed a product photo' : 'Reordered product photos';
   if (!r.tableName) return r.action.replace(/[._]/g, ' ');
   return `${r.action.toLowerCase()} on ${r.tableName.replace(/_/g, ' ')}`;
 }
 
 const STEP: Record<string, string> = { review: 'Sent {p} for review', published: 'Published {p}', draft: 'Moved {p} back to draft', trash: 'Moved {p} to the trash' };
-const POST_FIELD: Record<string, string> = { title: 'title', body: 'text', excerpt: 'search description', labels: 'labels', cover_path: 'cover photo', cover_alt: 'cover photo', slug: 'web address', publish_at: 'publish time' };
+const POST_FIELD: Record<string, string> = { title: 'title', body: 'text', excerpt: 'search description', labels: 'labels', cover_path: 'cover photo', cover_alt: 'cover photo', slug: 'web address', publish_at: 'publish time', product_id: 'related product' };
 
 /** Blog posts in steps ("Published blog post …"); an edit names what changed, never the text itself. */
 function describePost(action: string, before: Record<string, unknown> | null, after: Record<string, unknown> | null) {

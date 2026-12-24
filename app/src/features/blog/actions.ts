@@ -1,9 +1,9 @@
 'use server';
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-import { t, withActor } from '@/db';
+import { db, t, withActor } from '@/db';
 import { requireStaff } from '@/features/auth/dal';
 import { INVALID, UNIQUE_VIOLATION, fail, firstIssue, pgError, type ActionResult } from '@/lib/action';
 import { env } from '@/lib/env';
@@ -13,6 +13,7 @@ import { UNTITLED, postInput, wordCount, type PostDoc, type PostInput } from './
 import { allowed, nextStatus, type PostOp, type PostStatus } from './workflow';
 
 const b = t.blogPostsInJaimini;
+const pr = t.productsInJaimini;
 const Id = z.uuid();
 const NOT_ALLOWED = "You can't do that with this post.";
 const CONFLICT = 'Someone else changed this post. Reload to see their version.';
@@ -41,6 +42,10 @@ export async function savePost(id: string, input: PostInput, expectedUpdatedAt: 
   if (!parsed.success) return fail(firstIssue(parsed.error));
   const v = parsed.data;
   if (v.coverPath && !v.coverPath.startsWith(`blog/${id}/`)) return fail('The cover photo is not valid.');
+  if (v.productId) {
+    const [prod] = await db.select({ id: pr.id }).from(pr).where(and(eq(pr.id, v.productId), isNull(pr.archivedAt)));
+    if (!prod) return fail('The related product no longer exists. Pick another one or remove it.');
+  }
 
   try {
     return await withActor(me, async (tx): Promise<ActionResult<{ updatedAt: string }>> => {

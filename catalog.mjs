@@ -94,6 +94,8 @@ export function readPosts(posts) {
       body: p?.body && typeof p.body === 'object' ? p.body : { type: 'doc', content: [] },
       cover: httpsUrl(p?.cover?.small) && httpsUrl(p?.cover?.large) ? { small: p.cover.small, large: p.cover.large, alt: text(p.cover.alt) } : null,
       reviewerName: text(p?.reviewerName),
+      // The product the post is about (its SKU), or null.
+      productSku: typeof p?.productSku === 'string' && /^[A-Za-z0-9._-]{1,40}$/.test(p.productSku) ? p.productSku : null,
       publishedAt: isoDate(p?.publishedAt),
       updatedAt: isoDate(p?.updatedAt) ?? isoDate(p?.publishedAt),
     }))
