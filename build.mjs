@@ -215,7 +215,7 @@ function layout({ title, description, path, bodyClass = '', content, ogImage = `
         </div>
         <button type="button" class="icon-btn icon-btn--sq search-toggle" data-toggle-search aria-label="Search products">${ic('i-search')}</button>
         <a class="icon-btn icon-btn--sq icon-btn--rx" href="/prescription/" aria-label="Upload prescription" title="Upload prescription">${ic('i-upload')}</a>
-        <a class="icon-btn icon-btn--sq hide-sm" href="/login/" data-auth-link data-icon-only title="Sign In">${ic('i-user')}<span class="sr-only">Sign In</span></a>
+        <a class="icon-btn hide-sm" href="/login/" data-auth-link data-header-auth>Sign In</a>
         <button type="button" class="icon-btn icon-btn--sq icon-btn--cart" data-open-cart aria-label="Open shopping cart" title="Cart">
           ${ic('i-bag')}
           <span class="cart-badge num" data-cart-count hidden>0</span>

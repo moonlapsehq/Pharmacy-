@@ -570,7 +570,8 @@ dialog.modal::backdrop { background: rgb(23 32 51 / 0.55); }
 .foot-bottom-r { display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; }
 .foot-bottom a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; color: #fff; }
 .credit { display: inline-flex; align-items: center; gap: 5px; color: rgb(255 255 255 / 0.85); }
-.credit a { min-width: auto; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.credit a { min-width: auto; font-weight: 700; color: #f2c46d; text-decoration: underline; text-underline-offset: 3px; } /* Moonlapse's own yellow */
+.credit a:hover { color: #f6d38e; }
 .ic-heart { color: #F43F5E; flex: none; vertical-align: middle; }
 
 /* Policy page polish */

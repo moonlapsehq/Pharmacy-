@@ -370,10 +370,15 @@ function syncGlobalUI() {
     const text = memberActive ? `${first} · ${PCT}` : 'Sign In';
     el.href = memberActive ? '/account/' : '/login/';
     el.classList.toggle('icon-btn--member', memberActive);
-    // The header shows only the icon; the drawer shows the words too.
-    const iconOnly = el.hasAttribute('data-icon-only');
-    if (iconOnly) el.title = memberActive ? `Your account · ${PCT} member price` : 'Sign In';
-    el.innerHTML = `${ic('i-user')}<span${iconOnly ? ' class="sr-only"' : ''}>${esc(iconOnly && memberActive ? `Your account, ${text}` : text)}</span>`;
+    // Header: a "Sign In" button, or once signed in just the profile icon. The phone menu shows icon and words.
+    if (el.hasAttribute('data-header-auth')) {
+      el.classList.toggle('icon-btn--sq', memberActive);
+      if (memberActive) el.title = `Your account · ${PCT} member price`;
+      else el.removeAttribute('title');
+      el.innerHTML = memberActive ? `${ic('i-user')}<span class="sr-only">${esc(`Your account, ${text}`)}</span>` : 'Sign In';
+      return;
+    }
+    el.innerHTML = `${ic('i-user')}<span>${esc(text)}</span>`;
   });
 
   renderDrawer();
