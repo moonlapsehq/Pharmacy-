@@ -1918,18 +1918,6 @@ function initGlobalEvents() {
     });
   });
 
-  const callbar = document.getElementById('mobile-callbar');
-  const sentinel = document.querySelector('.hero') || document.querySelector('.page-head');
-  if (callbar && sentinel && 'IntersectionObserver' in window) {
-    const io = new IntersectionObserver(
-      (entries) => {
-        const visible = entries[0]?.isIntersecting;
-        callbar.classList.toggle('is-visible', !visible);
-      },
-      { threshold: 0 }
-    );
-    io.observe(sentinel);
-  }
 }
 
 // Blog page: ?label=X shows only posts with that label. Without JS every post shows.

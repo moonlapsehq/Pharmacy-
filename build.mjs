@@ -296,10 +296,7 @@ function layout({ title, description, path, bodyClass = '', content, ogImage = `
     </div>
   </footer>
 
-  <div id="mobile-callbar" class="callbar" aria-label="Quick contact actions">
-    <a class="btn btn-line" href="tel:+977${SITE.phones[0]}">${ic('i-phone')}<span>Call<span class="callbar-more"> ${SITE.phones[0]}</span></span></a>
-    <a class="btn btn-wa" href="/checkout/">${ic('i-wa')}<span>WhatsApp<span class="callbar-more"> Order</span></span></a>
-  </div>
+  <a class="wa-float" href="${whatsAppUrl(`Namaste ${SITE.titleCaseName},`)}" target="_blank" rel="noopener" aria-label="Chat with us on WhatsApp" title="Chat with us on WhatsApp">${ic('i-wa')}</a>
 
   <dialog id="cart-drawer" class="drawer" aria-labelledby="cart-drawer-title">
     <div class="drawer-head">
