@@ -1,5 +1,6 @@
 // Product card, shared by the static build (build.mjs) and the live shelves (app.js).
 import { money, memberRate, pctLabel, whatsAppUrl } from './order.js';
+import { richTextHtml } from './rich-text.js';
 
 /** Whether the product currently has a numeric selling price set in the dashboard. */
 export const hasPrice = (p) => typeof p.price === 'number';
@@ -129,7 +130,7 @@ export function productDetail(p, { memberActive = false, categoryName = '', blog
         <p style="font-size:13px;font-weight:600;color:var(--blue);margin-bottom:4px;">${esc(categoryName)}${p.subcategory ? ` · ${esc(p.subcategory)}` : ''}</p>
         <h1 style="font-size:clamp(24px,3.2vw,34px);font-weight:700;line-height:1.14;margin-bottom:8px;">${esc(p.name)}</h1>
         <p class="mono" style="margin-bottom:14px;font-size:12.5px;color:var(--muted);">${meta}</p>
-        ${p.shortDesc ? `<div class="pdp-desc" data-readmore><p class="pdp-desc-text" data-readmore-text>${esc(p.shortDesc)}</p><button type="button" class="pdp-more" data-readmore-btn hidden aria-expanded="false">Read more</button></div>` : ''}
+        ${p.shortDesc ? `<div class="pdp-desc" data-readmore><div class="pdp-desc-text rich" data-readmore-text>${richTextHtml(p.shortDesc)}</div><button type="button" class="pdp-more" data-readmore-btn hidden aria-expanded="false">Read more</button></div>` : ''}
 
         ${priced ? `<div class="summary-box" style="margin-bottom:18px;">
           <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:12px;">
@@ -169,7 +170,7 @@ export function productDetail(p, { memberActive = false, categoryName = '', blog
           p.usage
             ? `<section class="pdp-howto" aria-label="How to use">
           <h2 class="pdp-howto-title"><svg class="ic" aria-hidden="true"><use href="#i-steps"/></svg>How to use</h2>
-          <div class="pdp-howto-body" data-readmore data-lines="6"><p class="pdp-howto-text" data-readmore-text>${esc(p.usage)}</p><button type="button" class="pdp-more" data-readmore-btn hidden aria-expanded="false">Read more</button></div>
+          <div class="pdp-howto-body" data-readmore data-lines="6"><div class="pdp-howto-text rich" data-readmore-text>${richTextHtml(p.usage)}</div><button type="button" class="pdp-more" data-readmore-btn hidden aria-expanded="false">Read more</button></div>
         </section>`
             : ''
         }

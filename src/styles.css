@@ -836,8 +836,16 @@ dialog.modal::backdrop { background: rgb(23 32 51 / 0.55); }
 @media (min-width: 900px) { .pdp-thumb { width: 76px; height: 76px; } }
 /* Long description / how to use: first lines, then "Read more" (only when the text is really cut) */
 .pdp-desc { margin-bottom: 18px; }
-.pdp-desc-text { margin: 0; font-size: 16px; color: var(--ink); white-space: pre-line; }
-[data-readmore].is-clamped [data-readmore-text] { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines, 4); line-clamp: var(--lines, 4); overflow: hidden; }
+.pdp-desc-text { margin: 0; font-size: 16px; color: var(--ink); }
+/* Bold, italic and lists from the dashboard (src/rich-text.js). */
+.rich p { margin: 0; }
+.rich > :not(:first-child) { margin-top: 0.55em; }
+.rich ul { list-style: disc; margin-left: 0; padding-left: 1.35em; }
+.rich ol { list-style: decimal; margin-left: 0; padding-left: 1.6em; }
+.rich li + li { margin-top: 0.25em; }
+.rich strong { font-weight: 700; }
+/* "Read more": show the first lines (lists can't use line-clamp, so a height in lines). */
+[data-readmore].is-clamped [data-readmore-text] { max-height: calc(var(--lines, 4) * 1.6em); max-height: calc(var(--lines, 4) * 1lh); overflow: hidden; }
 .pdp-more { margin-top: 6px; padding: 4px 0; border: 0; background: none; color: var(--blue); font: inherit; font-size: 14.5px; font-weight: 700; cursor: pointer; }
 .pdp-more:hover { text-decoration: underline; }
 .pdp-more[hidden] { display: none; }
@@ -845,7 +853,7 @@ dialog.modal::backdrop { background: rgb(23 32 51 / 0.55); }
 .pdp-howto { margin: 0 0 18px; padding: 16px 18px; border: 1px solid color-mix(in srgb, var(--blue) 28%, var(--line)); border-radius: 16px; background: var(--blue-soft); }
 .pdp-howto-title { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 17px; font-weight: 700; color: var(--blue-d); }
 .pdp-howto-title .ic { color: var(--blue); }
-.pdp-howto-text { margin: 0; font-size: 15.5px; line-height: 1.6; color: var(--ink); white-space: pre-line; }
+.pdp-howto-text { margin: 0; font-size: 15.5px; line-height: 1.6; color: var(--ink); }
 a.btn-add-cart { text-decoration: none; }
 
 /* ---------- Blog ---------- */

@@ -16,6 +16,7 @@ import {
 } from './order.js';
 import { validateRxFile, formatBytes } from './rx.js';
 import { productCard, productMedia, hasPrice, productDetail, productUrl } from './card.js';
+import { richTextPlain } from './rich-text.js';
 import {
   getMember,
   isMemberSessionReady,
@@ -408,7 +409,7 @@ function bindSearchPair(formId, inputId, boxId) {
       return;
     }
     const matches = PRODUCTS.filter((p) => {
-      const hay = `${p.name} ${p.brand} ${catName(p.category)} ${p.subcategory} ${p.shortDesc}`.toLowerCase();
+      const hay = `${p.name} ${p.brand} ${catName(p.category)} ${p.subcategory} ${richTextPlain(p.shortDesc)}`.toLowerCase();
       return hay.includes(q);
     }).slice(0, 6);
 
@@ -487,7 +488,7 @@ function renderShopPage() {
     if (type === 'member' && !isItemDiscountEligible(p, DISCOUNT_CONFIG)) return false;
     if (type === 'rx' && !p.rxRequired) return false;
     if (q) {
-      const hay = `${p.name} ${p.brand} ${p.subcategory} ${catName(p.category)} ${p.shortDesc}`.toLowerCase();
+      const hay = `${p.name} ${p.brand} ${p.subcategory} ${catName(p.category)} ${richTextPlain(p.shortDesc)}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;

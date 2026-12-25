@@ -1,7 +1,7 @@
 'use client';
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ImagePlus } from 'lucide-react';
+import { Check, ImagePlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { EmptyState } from '@/components/empty-state';
@@ -86,6 +86,13 @@ export function ProductPhotos({ productId, images }: { productId: string; images
           ))}
         </ul>
       )}
+
+      {/* Photos save the moment they upload, so Done only moves on (not while one is still uploading). */}
+      <div className="flex justify-end border-t border-border pt-4">
+        <Button type="button" variant={images.length ? 'default' : 'outline'} disabled={busy} onClick={() => router.push('/products')}>
+          <Check /> Done
+        </Button>
+      </div>
 
       <ConfirmDialog
         open={!!removing}

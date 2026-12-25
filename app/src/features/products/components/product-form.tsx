@@ -12,6 +12,7 @@ import { fieldCls } from '@/lib/ui';
 import { DiscountChoice, type DiscountMode } from '@/features/discounts/components/discount-choice';
 import { memberDiscountPct, type DiscountRules } from '@/features/discounts/rules';
 import { saveProduct } from '../actions';
+import { RichTextBox } from './rich-text-box';
 import { EMPTY_PRODUCT, FLAG_LABEL, type ProductFormValues } from '../schema';
 
 const FLAG_FIELDS = [
@@ -63,8 +64,14 @@ export function ProductForm({ id, initial, categories, rules, readOnly }: { id?:
       <Input id={k} value={v[k]} onChange={(e) => set(k, e.target.value)} disabled={readOnly} {...props} />
     </div>
   );
-  // `max` undefined: no limit shown (description, how to use); the server still has a safety cap.
-  const area = (k: 'shortDesc' | 'usage' | 'storage' | 'complianceNote', label: string, max: number | undefined, rows = 2) => (
+  // Description and How to use: bold, italic and lists, no visible limit (the server has a safety cap).
+  const rich = (k: 'shortDesc' | 'usage', label: string, minRows: number) => (
+    <div className="grid gap-2">
+      <Label id={`${k}-label`}>{label}</Label>
+      <RichTextBox labelId={`${k}-label`} value={v[k]} onChange={(t) => set(k, t)} disabled={readOnly} minRows={minRows} />
+    </div>
+  );
+  const area = (k: 'storage' | 'complianceNote', label: string, max: number, rows = 2) => (
     <div className="grid gap-2">
       <Label htmlFor={k}>{label}</Label>
       <textarea id={k} rows={rows} maxLength={max} className={`${areaCls} resize-y`} value={v[k]} onChange={(e) => set(k, e.target.value)} disabled={readOnly} />
@@ -139,8 +146,8 @@ export function ProductForm({ id, initial, categories, rules, readOnly }: { id?:
             <CardTitle className="text-base">Description</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4">
-            {area('shortDesc', 'Description', undefined, 8)}
-            {area('usage', 'How to use', undefined, 6)}
+            {rich('shortDesc', 'Description', 6)}
+            {rich('usage', 'How to use', 4)}
             {area('storage', 'Storage', 500)}
             {area('complianceNote', 'Note (e.g. prescription rules)', 500)}
           </CardContent>

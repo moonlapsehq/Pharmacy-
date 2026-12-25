@@ -21,6 +21,7 @@ import { loadCatalog, BANNER_SLOTS } from './catalog.mjs';
 import { money, whatsAppUrl, isItemDiscountEligible, memberRate, pctLabel } from './src/order.js';
 import { productCard, productMedia, hasPrice, productDetail, productUrl } from './src/card.js';
 import { renderPost, postText, readingMinutes } from './src/blog-render.js';
+import { richTextPlain } from './src/rich-text.js';
 
 const { CATEGORIES, PRODUCTS, POSTS, BANNER = {}, MEMBER_PCT, source: CATALOG_SOURCE } = await loadCatalog();
 // The standard member discount: set in the dashboard, else the sample rate in data.js.
@@ -737,7 +738,7 @@ const productPage = (p) => {
   const crumbs = [['Home', '/'], ['Shop', '/shop/'], ...(cat ? [[cat.name, `/shop/?cat=${encodeURIComponent(cat.slug)}`]] : []), [p.name, url]];
   // Name and price first, so they survive when search results cut the description short.
   const lead = hasPrice(p) ? `${p.name}, Rs. ${p.price.toLocaleString('en-IN')} at ${SITE.titleCaseName}, Pokhara.` : `${p.name} at ${SITE.titleCaseName}, Pokhara. Add to cart and confirm the price on WhatsApp.`;
-  const description = clip(`${lead} ${p.shortDesc || (p.pack ? `Pack: ${p.pack}.` : 'Order online and confirm on WhatsApp.')}`.replace(/\s+/g, ' '), 158);
+  const description = clip(`${lead} ${richTextPlain(p.shortDesc) || (p.pack ? `Pack: ${p.pack}.` : 'Order online and confirm on WhatsApp.')}`.replace(/\s+/g, ' '), 158);
   const related = relatedTo(p);
   const productLd = {
     '@type': 'Product',
@@ -745,7 +746,7 @@ const productPage = (p) => {
     sku: p.sku,
     url: `${SITE.url}${url}`,
     ...(p.images?.length ? { image: p.images.map((i) => i.large) } : p.imgLarge || p.img ? { image: [p.imgLarge || p.img] } : {}),
-    ...(p.shortDesc ? { description: p.shortDesc } : {}),
+    ...(p.shortDesc ? { description: richTextPlain(p.shortDesc) } : {}),
     ...(p.brand ? { brand: { '@type': 'Brand', name: p.brand } } : {}),
     ...(cat ? { category: [cat.name, p.subcategory].filter(Boolean).join(' > ') } : {}),
     ...(hasPrice(p)

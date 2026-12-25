@@ -32,7 +32,7 @@ import { uploadBlogPhoto } from './upload-photo';
 
 type Ask = { title: string; description?: string; fields: PromptField[]; submitLabel: string; onSubmit: (v: PromptValues) => string | null } | null;
 
-function Btn({ label, active, disabled, onClick, children }: { label: string; active?: boolean; disabled?: boolean; onClick: () => void; children: React.ReactNode }) {
+export function Btn({ label, active, disabled, onClick, children }: { label: string; active?: boolean; disabled?: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button
       type="button"
@@ -48,7 +48,7 @@ function Btn({ label, active, disabled, onClick, children }: { label: string; ac
     </button>
   );
 }
-const Sep = () => <span aria-hidden className="mx-1 h-5 w-px bg-border" />;
+export const Sep = () => <span aria-hidden className="mx-1 h-5 w-px bg-border" />;
 
 export function EditorToolbar({ editor, postId }: { editor: Editor; postId: string }) {
   const [ask, setAsk] = useState<Ask>(null);
