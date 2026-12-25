@@ -74,8 +74,8 @@ export const ProductInput = z
     pack: text(80),
     price: money,
     mrp: money,
-    shortDesc: text(300),
-    usage: text(1000),
+    shortDesc: text(5000), // the website shows the first lines with "Read more"
+    usage: text(3000),
     storage: text(500),
     complianceNote: text(500),
     published: z.boolean(),

@@ -39,7 +39,9 @@ async function fromDashboard(url, token) {
     subcategories: Array.isArray(c.subcategories) ? c.subcategories.map(String) : [],
   }));
   const PRODUCTS = data.products.map((p) => {
-    const first = Array.isArray(p.images) ? p.images[0] : null;
+    // Every photo, in the order set in the dashboard. The first is the main one (cards, cart, search).
+    const images = readImages(p.images);
+    const first = images[0] ?? null;
     return {
       sku: String(p.sku),
       name: text(p.name),
@@ -60,8 +62,9 @@ async function fromDashboard(url, token) {
       usage: text(p.usage),
       storage: text(p.storage),
       complianceNote: text(p.complianceNote),
-      img: httpsUrl(first?.small),
-      imgLarge: httpsUrl(first?.large),
+      img: first?.small ?? null,
+      imgLarge: first?.large ?? null,
+      images,
       updatedAt: isoDate(p.updatedAt),
     };
   });
@@ -81,6 +84,15 @@ async function fromDashboard(url, token) {
 export const slugify = (s) => String(s ?? '').normalize('NFKD').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80).replace(/-+$/, '');
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/; // also a folder name in dist/: never anything else
 const isoDate = (v) => (typeof v === 'string' && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : null);
+
+/** A product's photos from the feed: both sizes must be https links; up to 8 (the dashboard's limit). */
+export function readImages(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .map((i) => ({ small: httpsUrl(i?.small), large: httpsUrl(i?.large), width: Number.isInteger(i?.width) ? i.width : null, height: Number.isInteger(i?.height) ? i.height : null }))
+    .filter((i) => i.small && i.large)
+    .slice(0, 8);
+}
 
 /** Live blog posts from the feed, newest first. A post with a bad web address, title or date is skipped. */
 export function readPosts(posts) {

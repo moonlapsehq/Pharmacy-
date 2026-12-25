@@ -7,6 +7,33 @@ export const hasPrice = (p) => typeof p.price === 'number';
 export const productUrl = (p) => (p.slug ? `/product/${p.slug}/` : `/product/?sku=${encodeURIComponent(p.sku)}`);
 export const askPriceUrl = (p) => whatsAppUrl(`Namaste! What is the price of ${p.name}${p.pack ? ` (${p.pack})` : ''}? Code: ${p.sku}`);
 
+/**
+ * All of a product's photos: a swipeable strip (native scroll snapping) with thumbnails to jump to
+ * each one. app.js keeps the thumbnails and the "2 / 4" counter in step with the strip.
+ */
+function gallery(p, photos) {
+  const n = photos.length;
+  return `<div class="pdp-gallery" data-gallery>
+    <div class="pdp-track" data-gallery-track tabindex="0" role="group" aria-roledescription="carousel" aria-label="${esc(p.name)}: ${n} photos">
+      ${photos
+        .map(
+          (ph, i) =>
+            `<img class="pdp-slide" src="${esc(ph.large)}" alt="${esc(p.name)}, photo ${i + 1} of ${n}" width="${ph.width || 600}" height="${ph.height || 600}"${i === 0 ? ' fetchpriority="high"' : ' loading="lazy"'} decoding="async">`
+        )
+        .join('')}
+    </div>
+    <span class="pdp-count num" data-gallery-count aria-hidden="true">1 / ${n}</span>
+    <div class="pdp-thumbs" role="group" aria-label="Choose a photo">
+      ${photos
+        .map(
+          (ph, i) =>
+            `<button type="button" class="pdp-thumb" data-gallery-go="${i}" aria-label="Show photo ${i + 1} of ${n}"${i === 0 ? ' aria-current="true"' : ''}><img src="${esc(ph.small)}" alt="" width="96" height="96" loading="lazy" decoding="async"></button>`
+        )
+        .join('')}
+    </div>
+  </div>`;
+}
+
 /** Photo tile, or for a product without a photo a plain tile with the pharmacy cross (no fake picture). */
 export function productMedia(p, { size = 600, cls = '' } = {}) {
   if (p.img) return `<img src="${esc(size > 600 ? p.imgLarge || p.img : p.img)}" alt="" width="600" height="600" loading="lazy" decoding="async"${cls ? ` class="${cls}"` : ''}>`;
@@ -84,13 +111,14 @@ export function productDetail(p, { memberActive = false, categoryName = '', blog
   const eligible = rate > 0;
   const memberPrice = eligible && priced ? Math.round(p.price * (1 - rate)) : p.price;
   const meta = [['SKU', p.sku], ['Pack', p.pack], ['Brand', p.brand]].filter(([, v]) => v).map(([k, v]) => `${k}: ${esc(v)}`).join(' · ');
-  const notes = [['Usage Guidance', p.usage], ['Storage', p.storage], ['Compliance Note', p.complianceNote]].filter(([, v]) => v);
+  const notes = [['Storage', p.storage], ['Compliance Note', p.complianceNote]].filter(([, v]) => v);
+  const photos = p.images?.length ? p.images : p.img ? [{ small: p.img, large: p.imgLarge || p.img }] : [];
 
 
   return `
     <div class="split-2" style="align-items:start;">
       <div style="background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px;">
-        ${p.img ? `<img src="${esc(p.imgLarge || p.img)}" alt="${esc(p.name)}" width="600" height="600" fetchpriority="high" style="width:100%;height:auto;border-radius:8px;">` : productMedia(p, { cls: 'pdp-no-photo' })}
+        ${photos.length > 1 ? gallery(p, photos) : photos.length ? `<img src="${esc(photos[0].large)}" alt="${esc(p.name)}" width="600" height="600" fetchpriority="high" style="width:100%;height:auto;border-radius:8px;">` : productMedia(p, { cls: 'pdp-no-photo' })}
       </div>
       <div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
@@ -101,7 +129,7 @@ export function productDetail(p, { memberActive = false, categoryName = '', blog
         <p style="font-size:13px;font-weight:600;color:var(--blue);margin-bottom:4px;">${esc(categoryName)}${p.subcategory ? ` · ${esc(p.subcategory)}` : ''}</p>
         <h1 style="font-size:clamp(24px,3.2vw,34px);font-weight:700;line-height:1.14;margin-bottom:8px;">${esc(p.name)}</h1>
         <p class="mono" style="margin-bottom:14px;font-size:12.5px;color:var(--muted);">${meta}</p>
-        ${p.shortDesc ? `<p style="margin-bottom:18px;font-size:16px;color:var(--ink);">${esc(p.shortDesc)}</p>` : ''}
+        ${p.shortDesc ? `<div class="pdp-desc" data-readmore><p class="pdp-desc-text" data-readmore-text>${esc(p.shortDesc)}</p><button type="button" class="pdp-more" data-readmore-btn hidden aria-expanded="false">Read more</button></div>` : ''}
 
         ${priced ? `<div class="summary-box" style="margin-bottom:18px;">
           <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:12px;">
@@ -137,6 +165,14 @@ export function productDetail(p, { memberActive = false, categoryName = '', blog
           <button type="button" class="btn btn-primary" data-add-sku="${esc(p.sku)}" data-open-drawer>Add to Cart</button>
           ${p.rxRequired ? '<a class="btn btn-line" href="/prescription/">Upload Prescription</a>' : ''}
         </div>
+        ${
+          p.usage
+            ? `<section class="pdp-howto" aria-label="How to use">
+          <h2 class="pdp-howto-title"><svg class="ic" aria-hidden="true"><use href="#i-steps"/></svg>How to use</h2>
+          <div class="pdp-howto-body" data-readmore data-lines="6"><p class="pdp-howto-text" data-readmore-text>${esc(p.usage)}</p><button type="button" class="pdp-more" data-readmore-btn hidden aria-expanded="false">Read more</button></div>
+        </section>`
+            : ''
+        }
         ${blogHtml}
 
         ${notes.length ? `<div class="policy-card" style="display:grid;gap:10px;">

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readBanner, BANNER_LINK, pct, readPosts, slugify } from '../catalog.mjs';
+import { readBanner, BANNER_LINK, pct, readImages, readPosts, slugify } from '../catalog.mjs';
 
 const post = (o = {}) => ({ slug: 'winter-care', title: 'Winter care', body: { type: 'doc', content: [] }, publishedAt: '2026-12-01T03:15:00Z', ...o });
 
@@ -51,4 +51,13 @@ test('home banner: only complete photo screens, safe links only', () => {
   assert.equal(b.surgical.link, '');
   assert.deepEqual(readBanner(null), {});
   assert.ok(!BANNER_LINK.test('//evil.example') && BANNER_LINK.test('/shop/?cat=surgical-products'));
+});
+
+test('a product keeps all its photos, in order, and drops bad ones', () => {
+  const ph = (n) => ({ small: `https://s.example/p${n}-600.webp`, large: `https://s.example/p${n}-1200.webp`, width: 1200, height: 900 });
+  const out = readImages([ph(1), ph(2), { small: 'http://plain/x.webp', large: 'https://s.example/x.webp' }, ph(3), null]);
+  assert.deepEqual(out.map((i) => i.small), [ph(1).small, ph(2).small, ph(3).small]);
+  assert.equal(out[0].width, 1200);
+  assert.deepEqual(readImages(undefined), []);
+  assert.equal(readImages(Array.from({ length: 12 }, (_, i) => ph(i))).length, 8);
 });

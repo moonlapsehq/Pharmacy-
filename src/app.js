@@ -512,6 +512,63 @@ function renderShopPage() {
   });
 }
 
+/**
+ * Long text (description, how to use) shows its first lines with "Read more". The button appears
+ * only when the text is really cut; without JavaScript the full text simply shows.
+ */
+function applyReadMore(scope) {
+  scope.querySelectorAll('[data-readmore]').forEach((box) => {
+    const text = box.querySelector('[data-readmore-text]');
+    const btn = box.querySelector('[data-readmore-btn]');
+    if (!text || !btn) return;
+    box.style.setProperty('--lines', box.dataset.lines || '4');
+    box.classList.add('is-clamped');
+    if (text.scrollHeight <= text.clientHeight + 2) {
+      box.classList.remove('is-clamped');
+      btn.hidden = true;
+      return;
+    }
+    btn.hidden = false;
+    btn.onclick = () => {
+      const open = box.classList.toggle('is-clamped') === false;
+      btn.textContent = open ? 'Show less' : 'Read more';
+      btn.setAttribute('aria-expanded', String(open));
+    };
+  });
+}
+
+/** Product photo gallery: thumbnails jump to a photo; swiping updates the counter and the current thumbnail. */
+function initGallery() {
+  document.addEventListener('click', (e) => {
+    const go = e.target.closest('[data-gallery-go]');
+    if (!go) return;
+    const track = go.closest('[data-gallery]')?.querySelector('[data-gallery-track]');
+    if (!track) return;
+    const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    track.scrollTo({ left: Number(go.dataset.galleryGo) * track.clientWidth, behavior: smooth ? 'smooth' : 'auto' });
+  });
+  let queued = false;
+  // Scroll events don't bubble, so listen in the capture phase: this also covers galleries drawn later.
+  document.addEventListener(
+    'scroll',
+    (e) => {
+      const track = e.target instanceof Element && e.target.matches('[data-gallery-track]') ? e.target : null;
+      if (!track || queued) return;
+      queued = true;
+      requestAnimationFrame(() => {
+        queued = false;
+        const g = track.closest('[data-gallery]');
+        const thumbs = g.querySelectorAll('[data-gallery-go]');
+        const i = Math.min(thumbs.length - 1, Math.max(0, Math.round(track.scrollLeft / Math.max(1, track.clientWidth))));
+        const count = g.querySelector('[data-gallery-count]');
+        if (count) count.textContent = `${i + 1} / ${thumbs.length}`;
+        thumbs.forEach((t, k) => (k === i ? t.setAttribute('aria-current', 'true') : t.removeAttribute('aria-current')));
+      });
+    },
+    true
+  );
+}
+
 function renderProductPage() {
   const root = document.getElementById('product-detail-root');
   if (!root) return;
@@ -534,6 +591,7 @@ function renderProductPage() {
   // The blog links come with the built page (the browser has no post list): keep them on re-render.
   const blogHtml = root.querySelector('[data-pdp-blog]')?.outerHTML || '';
   root.innerHTML = productDetail(p, { memberActive, categoryName: catName(p.category), blogHtml });
+  applyReadMore(root);
 
   const rel = document.getElementById('pdp-related');
   if (rel) {
@@ -1975,6 +2033,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initGlobalEvents();
   initBlogFilter();
   initHeroRxQuick();
+  initGallery();
   initHomeTabs();
   initSlider();
   // Footer link groups stay open on wider screens; on phones they start closed.
