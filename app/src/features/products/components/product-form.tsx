@@ -63,17 +63,11 @@ export function ProductForm({ id, initial, categories, rules, readOnly }: { id?:
       <Input id={k} value={v[k]} onChange={(e) => set(k, e.target.value)} disabled={readOnly} {...props} />
     </div>
   );
-  const area = (k: 'shortDesc' | 'usage' | 'storage' | 'complianceNote', label: string, max: number, rows = 2) => (
+  // `max` undefined: no limit shown (description, how to use); the server still has a safety cap.
+  const area = (k: 'shortDesc' | 'usage' | 'storage' | 'complianceNote', label: string, max: number | undefined, rows = 2) => (
     <div className="grid gap-2">
-      <div className="flex items-center justify-between gap-2">
-        <Label htmlFor={k}>{label}</Label>
-        {max >= 1000 && (
-          <span className="num text-xs text-muted-foreground" aria-live="polite">
-            {v[k].length.toLocaleString('en-IN')} / {max.toLocaleString('en-IN')}
-          </span>
-        )}
-      </div>
-      <textarea id={k} rows={rows} maxLength={max} className={areaCls} value={v[k]} onChange={(e) => set(k, e.target.value)} disabled={readOnly} />
+      <Label htmlFor={k}>{label}</Label>
+      <textarea id={k} rows={rows} maxLength={max} className={`${areaCls} resize-y`} value={v[k]} onChange={(e) => set(k, e.target.value)} disabled={readOnly} />
     </div>
   );
 
@@ -145,8 +139,8 @@ export function ProductForm({ id, initial, categories, rules, readOnly }: { id?:
             <CardTitle className="text-base">Description</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4">
-            {area('shortDesc', 'Description', 5000, 6)}
-            {area('usage', 'How to use', 3000, 4)}
+            {area('shortDesc', 'Description', undefined, 8)}
+            {area('usage', 'How to use', undefined, 6)}
             {area('storage', 'Storage', 500)}
             {area('complianceNote', 'Note (e.g. prescription rules)', 500)}
           </CardContent>

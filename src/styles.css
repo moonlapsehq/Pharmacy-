@@ -842,7 +842,7 @@ dialog.modal::backdrop { background: rgb(23 32 51 / 0.55); }
 .pdp-more:hover { text-decoration: underline; }
 .pdp-more[hidden] { display: none; }
 /* How to use: its own blue-tinted panel under Add to Cart */
-.pdp-howto { margin: 0 0 18px; padding: 16px 18px; border: 1px solid color-mix(in srgb, var(--blue) 28%, var(--line)); border-left: 4px solid var(--blue); border-radius: 16px; background: var(--blue-soft); }
+.pdp-howto { margin: 0 0 18px; padding: 16px 18px; border: 1px solid color-mix(in srgb, var(--blue) 28%, var(--line)); border-radius: 16px; background: var(--blue-soft); }
 .pdp-howto-title { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 17px; font-weight: 700; color: var(--blue-d); }
 .pdp-howto-title .ic { color: var(--blue); }
 .pdp-howto-text { margin: 0; font-size: 15.5px; line-height: 1.6; color: var(--ink); white-space: pre-line; }

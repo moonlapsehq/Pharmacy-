@@ -84,3 +84,11 @@ test('an empty filter form (blank price boxes, "Anything") filters nothing', () 
   assert.deepEqual([q.min, q.max, q.flag, q.sub, q.category], [undefined, undefined, undefined, undefined, undefined]);
   assert.equal(productListHref(q), '/products');
 });
+
+test('long descriptions and how-to-use text are accepted (only a 20,000 character safety cap)', () => {
+  const long = 'Apply a thin layer twice a day. '.repeat(400); // about 12,800 characters
+  const r = ProductInput.parse({ ...base, shortDesc: long, usage: long });
+  assert.equal(r.shortDesc, long.trim());
+  assert.equal(r.usage, long.trim());
+  assert.equal(ProductInput.safeParse({ ...base, shortDesc: 'x'.repeat(20001) }).success, false);
+});

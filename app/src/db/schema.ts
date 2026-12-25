@@ -112,11 +112,11 @@ export const productsInJaimini = jaimini.table("products", {
 	check("products_name_check", sql`(length(name) >= 1) AND (length(name) <= 160)`),
 	check("products_pack_check", sql`length(pack) <= 80`),
 	check("products_price_check", sql`(price >= (0)::numeric) AND (price < (10000000)::numeric)`),
-	check("products_short_desc_check", sql`length(short_desc) <= 5000`),
+	check("products_short_desc_check", sql`length(short_desc) <= 20000`),
 	check("products_sku_check", sql`sku ~ '^[A-Za-z0-9._-]{1,40}$'::text`),
 	check("products_slug_check", sql`(slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'::text) AND (length(slug) <= 120)`),
 	check("products_storage_check", sql`length(storage) <= 500`),
-	check("products_usage_check", sql`length(usage) <= 3000`),
+	check("products_usage_check", sql`length(usage) <= 20000`),
 ]);
 
 export const productImagesInJaimini = jaimini.table("product_images", {

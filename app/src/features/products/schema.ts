@@ -74,8 +74,9 @@ export const ProductInput = z
     pack: text(80),
     price: money,
     mrp: money,
-    shortDesc: text(5000), // the website shows the first lines with "Read more"
-    usage: text(3000),
+    // No visible limit: only a safety cap against a broken paste. The website shows the first lines with "Read more".
+    shortDesc: text(20000),
+    usage: text(20000),
     storage: text(500),
     complianceNote: text(500),
     published: z.boolean(),
