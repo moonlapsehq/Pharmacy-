@@ -204,6 +204,7 @@ export function productDetail(product, { memberActive = false, categoryName = ''
           </div>
           <button type="button" class="btn btn-primary" data-add-sku="${esc(p.sku)}" data-open-drawer${sized && !chosen ? ' disabled aria-describedby="pdp-size-need"' : ''}>Add to Cart</button>
           ${p.rxRequired ? '<a class="btn btn-line" href="/prescription/">Upload Prescription</a>' : ''}
+          <button type="button" class="btn btn-line btn-share" data-share-url="${esc(productUrl(p))}" data-share-title="${esc(p.name)}"><svg class="ic" aria-hidden="true"><use href="#i-share"/></svg><span class="btn-share-label">Share</span></button>
           ${sized ? `<p class="size-need" id="pdp-size-need" data-size-need${chosen ? ' hidden' : ''}>Choose a size first.</p>` : ''}
         </div>
 

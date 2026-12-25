@@ -137,6 +137,40 @@ function removeFromCart(key) {
   saveCart(getCart().filter((i) => cartKey(i) !== key));
 }
 
+// --- Share a product: the phone's own share sheet where there is one, else our small pop-up. ---
+async function shareProduct(name, url) {
+  const text = `${name} – ${SITE.titleCaseName}`;
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: text, text, url });
+      return;
+    } catch (err) {
+      if (err?.name === 'AbortError') return; // closed without sharing
+    }
+  }
+  const dlg = document.getElementById('share-dialog');
+  if (!dlg || typeof dlg.showModal !== 'function') return void window.open(whatsAppShareUrl(text, url), '_blank', 'noopener');
+  dlg.dataset.url = url;
+  dlg.querySelector('[data-share-name]').textContent = name;
+  dlg.querySelector('[data-share-wa]').href = whatsAppShareUrl(text, url);
+  dlg.querySelector('[data-share-fb]').href = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`;
+  dlg.querySelector('[data-share-mail]').href = `mailto:?subject=${encodeURIComponent(text)}&body=${encodeURIComponent(`${text}\n${url}`)}`;
+  dlg.querySelector('[data-share-copy-label]').textContent = 'Copy link';
+  dlg.showModal();
+}
+const whatsAppShareUrl = (text, url) => `https://wa.me/?text=${encodeURIComponent(`${text}\n${url}`)}`;
+async function copyShareLink(btn) {
+  const url = btn.closest('dialog')?.dataset.url || location.href;
+  const label = btn.querySelector('[data-share-copy-label]');
+  try {
+    await navigator.clipboard.writeText(url);
+    label.textContent = 'Link copied ✓';
+  } catch {
+    label.textContent = 'Copy failed: hold the address bar to copy';
+  }
+  announce(label.textContent);
+}
+
 function announce(text) {
   const live = document.getElementById('jp-live-region');
   if (live) live.textContent = text;
@@ -2019,7 +2053,19 @@ function initGlobalEvents() {
       return;
     }
 
+    const shareBtn = e.target.closest('[data-share-url]');
+    if (shareBtn) {
+      shareProduct(shareBtn.dataset.shareTitle || document.title, new URL(shareBtn.dataset.shareUrl, location.origin).href);
+      return;
+    }
+    const copyBtn = e.target.closest('[data-share-copy]');
+    if (copyBtn) {
+      copyShareLink(copyBtn);
+      return;
+    }
+
     if (e.target.closest('[data-close-drawer]')) {
+      document.getElementById('share-dialog')?.close();
       cartDrawer?.close();
       navDrawer?.close();
       document.getElementById('order-detail-modal')?.close();

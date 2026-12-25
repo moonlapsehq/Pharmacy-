@@ -22,7 +22,7 @@ export function RichTextBox({ labelId, value, onChange, disabled, minRows = 6 }:
     editable: !disabled,
     immediatelyRender: false,
     editorProps: {
-      attributes: { class: 'post-body px-3 py-2.5 text-[15px] outline-none', style: `min-height:${minRows * 1.7}em`, role: 'textbox', 'aria-multiline': 'true', 'aria-labelledby': labelId },
+      attributes: { class: 'post-body px-3 py-2.5 text-[15px] outline-none [overflow-wrap:anywhere]!', style: `min-height:${minRows * 1.7}em`, role: 'textbox', 'aria-multiline': 'true', 'aria-labelledby': labelId },
     },
     onUpdate: ({ editor: e }) => onChange(docToText(e.getJSON())),
   });
@@ -36,7 +36,8 @@ export function RichTextBox({ labelId, value, onChange, disabled, minRows = 6 }:
   return (
     <div className={cn('rounded-lg border border-input bg-card transition focus-within:border-primary focus-within:ring-3 focus-within:ring-primary/15', disabled && 'bg-surface-raised opacity-60')}>
       {editor && !disabled && (
-        <div role="toolbar" aria-label="Text style" className="flex flex-wrap items-center gap-0.5 border-b border-border px-1.5 py-1">
+        // Stays under the dashboard's top bar (h-14 + border) while a long text scrolls past.
+        <div role="toolbar" aria-label="Text style" className="sticky top-[57px] z-10 flex flex-wrap items-center gap-0.5 rounded-t-lg border-b border-border bg-card px-1.5 py-1">
           <Btn label="Bold" active={!!s?.bold} onClick={() => editor.chain().focus().toggleBold().run()}>
             <Bold className="size-4" />
           </Btn>
@@ -59,7 +60,8 @@ export function RichTextBox({ labelId, value, onChange, disabled, minRows = 6 }:
           </Btn>
         </div>
       )}
-      <EditorContent editor={editor} className="max-h-[32rem] overflow-y-auto" />
+      {/* The box grows with the text (no scrolling inside it). */}
+      <EditorContent editor={editor} />
     </div>
   );
 }

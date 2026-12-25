@@ -78,7 +78,7 @@ export function ProductForm({ id, initial, categories, rules, readOnly }: { id?:
   const area = (k: 'storage' | 'complianceNote', label: string, max: number, rows = 2) => (
     <div className="grid gap-2">
       <Label htmlFor={k}>{label}</Label>
-      <textarea id={k} rows={rows} maxLength={max} className={`${areaCls} resize-y`} value={v[k]} onChange={(e) => set(k, e.target.value)} disabled={readOnly} />
+      <textarea id={k} rows={rows} maxLength={max} className={`${areaCls} resize-y [field-sizing:content] min-h-[4.5rem]`} value={v[k]} onChange={(e) => set(k, e.target.value)} disabled={readOnly} />
     </div>
   );
 
@@ -147,7 +147,8 @@ export function ProductForm({ id, initial, categories, rules, readOnly }: { id?:
 
         <ProductSizes on={hasSizes} onToggle={setHasSizes} sizes={v.sizes} onChange={(s) => set('sizes', s)} price={v.price} readOnly={readOnly} />
 
-        <Card>
+        {/* overflow-visible: the text toolbars stay on screen (sticky) while a long description scrolls. */}
+        <Card className="overflow-visible">
           <CardHeader>
             <CardTitle className="text-base">Description</CardTitle>
           </CardHeader>

@@ -100,6 +100,10 @@ const SKELETONS = {
 };
 
 const SVG_SPRITE = `<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+  <symbol id="i-share" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></symbol>
+  <symbol id="i-fb" viewBox="0 0 24 24" fill="currentColor"><path d="M13.5 22v-8h2.7l.4-3.2h-3.1V8.8c0-.9.3-1.6 1.6-1.6h1.7V4.4c-.3 0-1.3-.1-2.5-.1-2.4 0-4.1 1.5-4.1 4.2v2.3H7.5V14h2.7v8h3.3Z"/></symbol>
   <symbol id="i-steps" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 7 2 2 4-4"/><path d="m3 17 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></symbol>
   <symbol id="i-book" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h6a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h7z"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
@@ -301,6 +305,19 @@ function layout({ title, description, path, bodyClass = '', content, ogImage = `
 
   <a class="wa-float" href="${whatsAppUrl(`Namaste ${SITE.titleCaseName},`)}" target="_blank" rel="noopener" aria-label="Chat with us on WhatsApp" title="Chat with us on WhatsApp">${ic('i-wa')}</a>
 
+  <dialog id="share-dialog" class="modal share-modal" aria-labelledby="share-title">
+    <div class="share-head">
+      <h2 id="share-title">Share this product</h2>
+      <button type="button" class="icon-btn icon-btn--sq" data-close-drawer aria-label="Close">${ic('i-close')}</button>
+    </div>
+    <p class="share-name" data-share-name></p>
+    <div class="share-grid">
+      <a class="share-opt" data-share-wa target="_blank" rel="noopener"><span class="share-ic share-ic--wa">${ic('i-wa')}</span>WhatsApp</a>
+      <a class="share-opt" data-share-fb target="_blank" rel="noopener"><span class="share-ic share-ic--fb">${ic('i-fb')}</span>Facebook</a>
+      <a class="share-opt" data-share-mail><span class="share-ic">${ic('i-mail')}</span>Email</a>
+      <button type="button" class="share-opt" data-share-copy><span class="share-ic">${ic('i-link')}</span><span data-share-copy-label>Copy link</span></button>
+    </div>
+  </dialog>
   <dialog id="cart-drawer" class="drawer" aria-labelledby="cart-drawer-title">
     <div class="drawer-head">
       <h2 id="cart-drawer-title">Shopping Cart</h2>
