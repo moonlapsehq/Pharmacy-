@@ -314,7 +314,10 @@ export function MemberProfileView({
                         {order.items.map((item) => (
                           <TableRow key={item.id}>
                             <TableCell>
-                              <p className="font-medium text-foreground">{item.name}</p>
+                              <p className="font-medium text-foreground">
+                                {item.name}
+                                {item.size ? <span className="ml-1.5 rounded bg-brand-surface px-1.5 py-0.5 text-xs font-semibold text-brand-text">Size {item.size}</span> : null}
+                              </p>
                               <p className="text-xs text-muted-foreground">
                                 <span className="font-mono">{item.sku}</span>
                                 {item.pack ? ` · ${item.pack}` : ''}

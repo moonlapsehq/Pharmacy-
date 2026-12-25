@@ -34,9 +34,36 @@ test('mergeRequestedItems combines duplicate SKUs and caps qty at 999', () => {
     { sku: 'CREAM-01', qty: 2000 },
   ]);
   assert.deepEqual(merged, [
-    { sku: 'NEB-01', qty: 5 },
-    { sku: 'CREAM-01', qty: 999 },
+    { sku: 'NEB-01', size: '', qty: 5 },
+    { sku: 'CREAM-01', size: '', qty: 999 },
   ]);
+});
+
+const BRACE: OrderProductRow = {
+  id: 'p5', sku: 'KNEE-01', name: 'Knee Brace', pack: '1 piece', categoryId: 'cat-dev', price: '800', discountEligible: true, memberDiscountPct: null, rxRequired: false,
+  sizes: [{ label: 'M', price: null }, { label: 'XL', price: 950 }],
+};
+
+test('sizes: each size is its own line, priced by its own price or the product price', () => {
+  assert.deepEqual(mergeRequestedItems([{ sku: 'KNEE-01', size: 'M', qty: 1 }, { sku: 'KNEE-01', size: ' m ', qty: 2 }, { sku: 'KNEE-01', size: 'XL', qty: 1 }]), [
+    { sku: 'KNEE-01', size: 'M', qty: 3 },
+    { sku: 'KNEE-01', size: 'XL', qty: 1 },
+  ]);
+  const res = computeServerOrderLines([{ sku: 'KNEE-01', size: 'm', qty: 2 }, { sku: 'KNEE-01', size: 'XL', qty: 1 }], [BRACE], CATS, RULES);
+  assert.equal(res.ok, true);
+  if (!res.ok) return;
+  assert.deepEqual(res.data.lines.map((l) => [l.size, l.unitPrice, l.lineTotal]), [['M', 800, 1520], ['XL', 950, 902]]);
+  assert.equal(res.data.subtotal, 2550);
+});
+
+test('sizes: a sized product needs a real size; a size sent for a product without sizes is ignored', () => {
+  const none = computeServerOrderLines([{ sku: 'KNEE-01', qty: 1 }], [BRACE], CATS, RULES);
+  assert.equal(none.ok, false);
+  if (!none.ok) assert.match(none.error, /Choose a size/);
+  const gone = computeServerOrderLines([{ sku: 'KNEE-01', size: 'S', qty: 1 }], [BRACE], CATS, RULES);
+  assert.equal(gone.ok, false);
+  const plain = computeServerOrderLines([{ sku: 'NEB-01', size: 'M', qty: 1 }], PRODUCTS, CATS, RULES);
+  assert.equal(plain.ok && plain.data.lines[0].size, '');
 });
 
 test('computeServerOrderLines applies discount precedence, handles unpriced items and rejects unknown SKUs', () => {

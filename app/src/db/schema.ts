@@ -82,7 +82,10 @@ export const productsInJaimini = jaimini.table("products", {
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
 	memberDiscountPct: numeric("member_discount_pct", { precision: 5, scale:  2 }),
+	/** Sizes the customer picks from; price null = the product's selling price. [] = no sizes. */
+	sizes: jsonb().$type<{ label: string; price: number | null }[]>().default([]).notNull(),
 }, (table) => [
+	check("products_sizes_check", sql`jsonb_typeof(sizes) = 'array' and jsonb_array_length(sizes) <= 20`),
 	index("products_category_idx").using("btree", table.categoryId.asc().nullsLast().op("uuid_ops")),
 	index("products_listing_idx").using("btree", table.published.asc().nullsLast().op("bool_ops"), table.archivedAt.asc().nullsLast().op("bool_ops")),
 	index("products_name_idx").using("btree", sql`lower(name)`),
@@ -475,7 +478,9 @@ export const memberOrderItemsInJaimini = jaimini.table("member_order_items", {
 	lineDiscount: numeric("line_discount", { precision: 10, scale: 2 }).default('0').notNull(),
 	lineTotal: numeric("line_total", { precision: 10, scale: 2 }),
 	rxRequired: boolean("rx_required").default(false).notNull(),
+	size: text().default('').notNull(),
 }, (table) => [
+	check("member_order_items_size_check", sql`length(size) <= 40`),
 	index("member_order_items_order_idx").using("btree", table.orderId.asc().nullsLast().op("uuid_ops")),
 	foreignKey({
 			columns: [table.orderId],

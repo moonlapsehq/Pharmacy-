@@ -12,6 +12,7 @@ import { fieldCls } from '@/lib/ui';
 import { DiscountChoice, type DiscountMode } from '@/features/discounts/components/discount-choice';
 import { memberDiscountPct, type DiscountRules } from '@/features/discounts/rules';
 import { saveProduct } from '../actions';
+import { ProductSizes } from './product-sizes';
 import { RichTextBox } from './rich-text-box';
 import { EMPTY_PRODUCT, FLAG_LABEL, type ProductFormValues } from '../schema';
 
@@ -31,6 +32,7 @@ const areaCls = `${fieldCls} w-full py-2.5`;
 export function ProductForm({ id, initial, categories, rules, readOnly }: { id?: string; initial?: ProductFormValues; categories: CategoryOption[]; rules: DiscountRules; readOnly?: boolean }) {
   const [v, setV] = useState<ProductFormValues>(initial ?? EMPTY_PRODUCT);
   const [mode, setMode] = useState<DiscountMode>(!v.discountEligible ? 'none' : v.memberDiscountPct !== '' ? 'custom' : 'standard');
+  const [hasSizes, setHasSizes] = useState(v.sizes.length > 0);
   const [error, setError] = useState<string | null>(null);
   const { pending, run } = useAction();
   const router = useRouter();
@@ -50,7 +52,9 @@ export function ProductForm({ id, initial, categories, rules, readOnly }: { id?:
     setError(null);
     if (mode === 'custom' && v.memberDiscountPct.trim() === '') return setError('Enter the member discount %, or choose Standard.');
     const discount = { discountEligible: mode !== 'none', memberDiscountPct: mode === 'custom' ? v.memberDiscountPct : '' };
-    run(() => saveProduct(id ?? null, { ...v, ...discount, price: v.price || null, mrp: v.mrp || null }), {
+    const sizes = hasSizes ? v.sizes.map((s) => ({ label: s.label, price: s.price || null })) : [];
+    if (hasSizes && !sizes.length) return setError('Add at least one size, or switch Sizes off.');
+    run(() => saveProduct(id ?? null, { ...v, ...discount, price: v.price || null, mrp: v.mrp || null, sizes }), {
       success: id ? 'Saved.' : 'Product added. Now add photos.',
       onError: setError,
       refresh: !!id,
@@ -140,6 +144,8 @@ export function ProductForm({ id, initial, categories, rules, readOnly }: { id?:
             </div>
           </CardContent>
         </Card>
+
+        <ProductSizes on={hasSizes} onToggle={setHasSizes} sizes={v.sizes} onChange={(s) => set('sizes', s)} price={v.price} readOnly={readOnly} />
 
         <Card>
           <CardHeader>

@@ -222,3 +222,28 @@ test('mixed priced and unpriced cart computes totals only on priced items and fl
   assert.match(guestMsg, /Priced Items Total: Rs\. 700 \(\+ price of unpriced item\(s\) to be confirmed on WhatsApp\)/);
   assert.doesNotMatch(guestMsg, /Member Details:/);
 });
+
+test('sizes: the chosen size sets the price; a product without sizes ignores the size', async () => {
+  const { withSize, sizePriceRange, cartKey, nameWithSize } = await import('./order.js');
+  const brace = { sku: 'KNEE-01', name: 'Knee Brace', price: 800, sizes: [{ label: 'M', price: null }, { label: 'XL', price: 950 }] };
+  assert.equal(withSize(brace, 'm').price, 800);
+  assert.equal(withSize(brace, 'm').size, 'M');
+  assert.equal(withSize(brace, 'XL').price, 950);
+  assert.equal(withSize(brace, ''), null);
+  assert.equal(withSize(brace, 'S'), null);
+  assert.equal(withSize({ sku: 'A', price: 5 }, 'M').size, '');
+  assert.deepEqual(sizePriceRange(brace), { price: 800, from: true });
+  assert.deepEqual(sizePriceRange({ price: 300, sizes: [{ label: 'S', price: null }, { label: 'M', price: null }] }), { price: 300, from: false });
+  assert.deepEqual(sizePriceRange({ price: null, sizes: [{ label: 'S', price: null }] }), { price: null, from: false });
+  assert.equal(cartKey(withSize(brace, 'XL')), 'KNEE-01|XL');
+  assert.equal(cartKey({ sku: 'A' }), 'A');
+  assert.equal(nameWithSize(withSize(brace, 'XL')), 'Knee Brace (Size: XL)');
+});
+
+test('sizes: the WhatsApp message names the size', async () => {
+  const { buildWhatsAppMessage, calculateTotals, withSize } = await import('./order.js');
+  const brace = { sku: 'KNEE-01', name: 'Knee Brace', pack: '1 piece', category: 'orthopedic-supports', price: 800, discountEligible: true, sizes: [{ label: 'XL', price: 950 }] };
+  const totals = calculateTotals([{ ...withSize(brace, 'XL'), qty: 2 }]);
+  const msg = buildWhatsAppMessage({ totals, orderRef: 'JP-20261225-ABCD' });
+  assert.match(msg, /Knee Brace \(Size: XL\) \(1 piece\) x 2 @ Rs\. 950 = Rs\. 1,900/);
+});

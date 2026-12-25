@@ -1,6 +1,7 @@
 import 'server-only';
 import { asc, eq, isNull } from 'drizzle-orm';
 import { db, t } from '@/db';
+import { sizesToCell } from './schema';
 import { COLUMNS, csvCell } from './sheet';
 
 const p = t.productsInJaimini;
@@ -26,7 +27,7 @@ export async function productsCsv({ template }: { template: boolean }) {
         x.sku, x.name, category, subcategory, x.brand, x.pack, x.price, x.mrp,
         yes(x.published), yes(x.featured), yes(x.bestseller), yes(x.newArrival), yes(x.specialOffer), yes(x.rxRequired), yes(x.discountEligible),
         x.memberDiscountPct === null ? null : String(Number(x.memberDiscountPct)),
-        x.shortDesc, x.usage, x.storage, x.complianceNote,
+        x.shortDesc, x.usage, x.storage, x.complianceNote, sizesToCell(x.sizes),
       ]
         .map(csvCell)
         .join(',')

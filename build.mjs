@@ -749,9 +749,7 @@ const productPage = (p) => {
     ...(p.shortDesc ? { description: richTextPlain(p.shortDesc) } : {}),
     ...(p.brand ? { brand: { '@type': 'Brand', name: p.brand } } : {}),
     ...(cat ? { category: [cat.name, p.subcategory].filter(Boolean).join(' > ') } : {}),
-    ...(hasPrice(p)
-      ? { offers: { '@type': 'Offer', price: String(p.price), priceCurrency: 'NPR', url: `${SITE.url}${url}`, seller: { '@type': 'Pharmacy', name: SITE.titleCaseName } } }
-      : {}),
+    ...offersLd(p, `${SITE.url}${url}`),
   };
   return layout({
     title: clip(`${p.name}${p.pack && `${p.name} (${p.pack})`.length <= 42 ? ` (${p.pack})` : ''} | ${SITE.titleCaseName}`, 70),
@@ -1211,6 +1209,18 @@ const faqHtml = layout({
 });
 
 // --- 14-17. POLICY PAGES ---
+/** Google's offer data: one price, or a price range when the sizes cost different amounts. */
+function offersLd(p, url) {
+  const prices = p.sizes?.length ? p.sizes.map((s) => s.price ?? p.price).filter((x) => typeof x === 'number') : hasPrice(p) ? [p.price] : [];
+  if (!prices.length) return {};
+  const seller = { '@type': 'Pharmacy', name: SITE.titleCaseName };
+  const low = Math.min(...prices);
+  const high = Math.max(...prices);
+  return low === high
+    ? { offers: { '@type': 'Offer', price: String(low), priceCurrency: 'NPR', url, seller } }
+    : { offers: { '@type': 'AggregateOffer', lowPrice: String(low), highPrice: String(high), offerCount: prices.length, priceCurrency: 'NPR', url, seller } };
+}
+
 function renderPolicyPage(policy, path) {
   return layout({
     title: `${policy.title} | ${SITE.titleCaseName}`,

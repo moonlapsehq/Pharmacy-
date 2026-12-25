@@ -13,9 +13,12 @@ import {
   stableOrderRef,
   buildWhatsAppMessage,
   whatsAppUrl,
+  withSize,
+  cartKey,
+  nameWithSize,
 } from './order.js';
 import { validateRxFile, formatBytes } from './rx.js';
-import { productCard, productMedia, hasPrice, productDetail, productUrl } from './card.js';
+import { productCard, productMedia, hasPrice, productDetail, productUrl, pdpPriceBox } from './card.js';
 import { richTextPlain } from './rich-text.js';
 import {
   getMember,
@@ -99,33 +102,39 @@ function getCart() {
   return saved
     .map((entry) => {
       const prod = PRODUCTS.find((p) => p.sku === entry.sku);
-      return prod ? { ...prod, qty: Math.max(1, Math.floor(Number(entry.qty) || 1)) } : null;
+      // A size removed from the product since (or a sized product saved without one) drops out quietly.
+      const item = prod && withSize(prod, entry.size);
+      return item ? { ...item, qty: Math.max(1, Math.floor(Number(entry.qty) || 1)) } : null;
     })
     .filter(Boolean);
 }
 function saveCart(items) {
-  const slim = items.map((i) => ({ sku: i.sku, qty: Math.max(1, Math.floor(Number(i.qty) || 1)) }));
+  const slim = items.map((i) => ({ sku: i.sku, ...(i.size ? { size: i.size } : {}), qty: Math.max(1, Math.floor(Number(i.qty) || 1)) }));
   writeJson(localStorage, STORAGE.cart, slim);
   syncGlobalUI();
 }
-function addToCart(sku, qty = 1) {
+/** `size`: required for a product with sizes (one cart line per size). Returns false when nothing was added. */
+function addToCart(sku, qty = 1, size = '') {
   const prod = PRODUCTS.find((p) => p.sku === sku);
-  if (!prod) return;
+  const item = prod && withSize(prod, size);
+  if (!item) return false;
   const items = getCart();
-  const existing = items.find((i) => i.sku === sku);
+  const existing = items.find((i) => cartKey(i) === cartKey(item));
   if (existing) existing.qty += Math.max(1, qty);
-  else items.push({ ...prod, qty: Math.max(1, qty) });
+  else items.push({ ...item, qty: Math.max(1, qty) });
   saveCart(items);
-  announce(`Added ${prod.name} to cart.`);
+  announce(`Added ${nameWithSize(item)} to cart.`);
+  return true;
 }
-function updateCartQty(sku, delta) {
+/** `key`: cartKey() of the line (the SKU for a product without sizes). */
+function updateCartQty(key, delta) {
   const items = getCart()
-    .map((i) => (i.sku === sku ? { ...i, qty: i.qty + delta } : i))
+    .map((i) => (cartKey(i) === key ? { ...i, qty: i.qty + delta } : i))
     .filter((i) => i.qty > 0);
   saveCart(items);
 }
-function removeFromCart(sku) {
-  saveCart(getCart().filter((i) => i.sku !== sku));
+function removeFromCart(key) {
+  saveCart(getCart().filter((i) => cartKey(i) !== key));
 }
 
 function announce(text) {
@@ -309,9 +318,9 @@ function renderDrawer() {
         <div>
           <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;">
             <a href="${esc(productUrl(l))}" style="font-weight:700;font-size:14px;text-decoration:none;">${esc(l.name)}</a>
-            <button type="button" class="btn btn-line btn-sm" data-remove-sku="${esc(l.sku)}" aria-label="Remove ${esc(l.name)}" style="min-height:36px;padding:0 10px;font-size:12px;">Remove</button>
+            <button type="button" class="btn btn-line btn-sm" data-remove-sku="${esc(cartKey(l))}" aria-label="Remove ${esc(nameWithSize(l))}" style="min-height:36px;padding:0 10px;font-size:12px;">Remove</button>
           </div>
-          <div style="font-size:12.5px;color:var(--muted);margin:2px 0 6px;">${esc(l.pack)} · ${l.priced ? `${money(l.unitPrice)} each` : 'Price on WhatsApp'} ${
+          <div style="font-size:12.5px;color:var(--muted);margin:2px 0 6px;">${l.size ? `<span class="size-tag">Size ${esc(l.size)}</span> ` : ''}${esc(l.pack)} · ${l.priced ? `${money(l.unitPrice)} each` : 'Price on WhatsApp'} ${
             l.rxRequired
               ? '<span class="badge badge-rx">Rx</span>'
               : !l.eligible
@@ -320,9 +329,9 @@ function renderDrawer() {
           }</div>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
             <div class="qty-step">
-              <button type="button" data-cart-step="-1" data-sku="${esc(l.sku)}" aria-label="Decrease ${esc(l.name)}">−</button>
+              <button type="button" data-cart-step="-1" data-sku="${esc(cartKey(l))}" aria-label="Decrease ${esc(nameWithSize(l))}">−</button>
               <span>${l.qty}</span>
-              <button type="button" data-cart-step="1" data-sku="${esc(l.sku)}" aria-label="Increase ${esc(l.name)}">+</button>
+              <button type="button" data-cart-step="1" data-sku="${esc(cartKey(l))}" aria-label="Increase ${esc(nameWithSize(l))}">+</button>
             </div>
             <strong class="num">${l.priced ? money(l.finalLineTotal) : 'Price TBC'}</strong>
           </div>
@@ -570,6 +579,9 @@ function initGallery() {
   );
 }
 
+// The size picked on the product page, kept when the page redraws (sign-in, cart changes).
+let pickedSize = { sku: '', size: '' };
+
 function renderProductPage() {
   const root = document.getElementById('product-detail-root');
   if (!root) return;
@@ -591,7 +603,7 @@ function renderProductPage() {
   const memberActive = isMember();
   // The blog links come with the built page (the browser has no post list): keep them on re-render.
   const blogHtml = root.querySelector('[data-pdp-blog]')?.outerHTML || '';
-  root.innerHTML = productDetail(p, { memberActive, categoryName: catName(p.category), blogHtml });
+  root.innerHTML = productDetail(p, { memberActive, categoryName: catName(p.category), blogHtml, size: pickedSize.sku === p.sku ? pickedSize.size : '' });
   applyReadMore(root);
 
   const rel = document.getElementById('pdp-related');
@@ -635,21 +647,21 @@ function renderCartPage() {
                   (l) => `<tr>
                   <td>
                     <a href="${esc(productUrl(l))}" style="font-weight:700;text-decoration:none;">${esc(l.name)}</a>
-                    <div style="font-size:12.5px;color:var(--muted);">${esc(l.pack)}</div>
+                    <div style="font-size:12.5px;color:var(--muted);">${l.size ? `<span class="size-tag">Size ${esc(l.size)}</span> ` : ''}${esc(l.pack)}</div>
                     ${l.rxRequired ? '<span class="badge badge-rx">Rx</span>' : !l.eligible ? '<span class="badge badge-excluded">Excluded</span>' : ''}
                   </td>
                   <td class="num">${l.priced ? money(l.unitPrice) : 'On WhatsApp'}</td>
                   <td>
                     <div class="qty-step">
-                      <button type="button" data-cart-step="-1" data-sku="${esc(l.sku)}" aria-label="Decrease ${esc(l.name)}">−</button>
+                      <button type="button" data-cart-step="-1" data-sku="${esc(cartKey(l))}" aria-label="Decrease ${esc(nameWithSize(l))}">−</button>
                       <span>${l.qty}</span>
-                      <button type="button" data-cart-step="1" data-sku="${esc(l.sku)}" aria-label="Increase ${esc(l.name)}">+</button>
+                      <button type="button" data-cart-step="1" data-sku="${esc(cartKey(l))}" aria-label="Increase ${esc(nameWithSize(l))}">+</button>
                     </div>
                   </td>
                   <td class="num"><strong>${l.priced ? money(l.finalLineTotal) : 'To be confirmed'}</strong>${
                     l.lineDiscount > 0 ? `<div style="font-size:12px;color:var(--wa);">-${money(l.lineDiscount)} member off</div>` : ''
                   }</td>
-                  <td><button type="button" class="btn btn-line btn-sm" data-remove-sku="${esc(l.sku)}">Remove</button></td>
+                  <td><button type="button" class="btn btn-line btn-sm" data-remove-sku="${esc(cartKey(l))}" aria-label="Remove ${esc(nameWithSize(l))}">Remove</button></td>
                 </tr>`
                 )
                 .join('')}
@@ -723,6 +735,7 @@ function recordLocalOrder({ orderRef, member, customer, totals, rxSummary }) {
       sku: l.sku,
       name: l.name,
       pack: l.pack,
+      size: l.size || '',
       qty: l.qty,
       priced: l.priced,
       unitPrice: l.unitPrice,
@@ -790,7 +803,7 @@ async function triggerDirectWhatsAppCheckout(btn) {
       try {
         const res = await createMemberOrder({
           orderRef: refObj.orderRef,
-          items: items.map((i) => ({ sku: i.sku, qty: i.qty })),
+          items: items.map((i) => ({ sku: i.sku, qty: i.qty, ...(i.size ? { size: i.size } : {}) })),
           fulfillment: 'whatsapp',
           address: member.address || undefined,
           name: member.name,
@@ -1105,7 +1118,7 @@ function refreshCheckoutSummary() {
       ${totals.lines
         .map(
           (l) => `<li style="display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--ice);padding-bottom:10px;font-size:14px;">
-            <span><strong>${esc(l.name)}</strong> <span style="color:var(--muted);">(${esc(l.pack)}) × ${l.qty}</span></span>
+            <span><strong>${esc(nameWithSize(l))}</strong> <span style="color:var(--muted);">(${esc(l.pack)}) × ${l.qty}</span></span>
             <strong class="num">${l.priced ? money(l.lineTotal) : 'Price on WhatsApp'}</strong>
           </li>`
         )
@@ -1167,7 +1180,7 @@ async function handleCheckoutSubmit() {
     try {
       const res = await createMemberOrder({
         orderRef,
-        items: items.map((i) => ({ sku: i.sku, qty: i.qty })),
+        items: items.map((i) => ({ sku: i.sku, qty: i.qty, ...(i.size ? { size: i.size } : {}) })),
         fulfillment: customer.fulfillment === 'pickup' ? 'pickup' : customer.fulfillment === 'delivery' ? 'delivery' : 'whatsapp',
         address: customer.address || undefined,
         notes: customer.notes || undefined,
@@ -1558,7 +1571,7 @@ function renderAuthPages() {
                 .slice(0, 4)
                 .map(
                   (i) => `<li>
-                    <span>${esc(i.name)}${i.pack ? ` <span style="color:var(--muted);">(${esc(i.pack)})</span>` : ''} × ${i.qty}</span>
+                    <span>${esc(nameWithSize(i))}${i.pack ? ` <span style="color:var(--muted);">(${esc(i.pack)})</span>` : ''} × ${i.qty}</span>
                     <span class="num" style="font-weight:600;">${i.priced === false || i.lineTotal == null ? 'Price TBC' : money(i.lineTotal)}</span>
                   </li>`
                 )
@@ -1611,7 +1624,7 @@ function renderAuthPages() {
               <tbody>${order.items
                 .map(
                   (i) => `<tr>
-                    <td>${esc(i.name)}${i.pack ? `<div style="font-size:12px;color:var(--muted);">${esc(i.pack)}</div>` : ''}</td>
+                    <td>${esc(nameWithSize(i))}${i.pack ? `<div style="font-size:12px;color:var(--muted);">${esc(i.pack)}</div>` : ''}</td>
                     <td class="num">${i.qty}</td>
                     <td class="num">${i.discountPct > 0 ? `${i.discountPct}%` : '—'}</td>
                     <td class="num">${i.priced === false || i.lineTotal == null ? 'Price TBC' : money(i.lineTotal)}</td>
@@ -1929,6 +1942,28 @@ function initGlobalEvents() {
   const navDrawer = document.getElementById('mobile-nav-drawer');
   const searchPanel = document.getElementById('header-search-panel');
 
+  // Product page size buttons: redraw only the price and unlock Add to Cart (the gallery and text stay as they are).
+  document.addEventListener('change', (e) => {
+    const radio = e.target.closest('[data-size-pick] input[type="radio"]');
+    if (!radio) return;
+    const root = document.getElementById('product-detail-root');
+    const row = root?.querySelector('[data-sku][data-size]');
+    const p = row && PRODUCTS.find((x) => x.sku === row.dataset.sku);
+    const item = p && withSize(p, radio.value);
+    if (!item) return;
+    pickedSize = { sku: p.sku, size: item.size };
+    row.dataset.size = item.size;
+    const box = root.querySelector('[data-price-box]');
+    if (box) box.innerHTML = pdpPriceBox(item, { memberActive: isMember() });
+    const add = row.querySelector('[data-add-sku]');
+    if (add) {
+      add.disabled = false;
+      add.removeAttribute('aria-describedby');
+    }
+    row.querySelector('[data-size-need]')?.setAttribute('hidden', '');
+    root.querySelector('.size-pick-hint')?.remove();
+  });
+
   document.addEventListener('click', (e) => {
     const stepBtn = e.target.closest('[data-card-step]');
     if (stepBtn) {
@@ -1943,14 +1978,15 @@ function initGlobalEvents() {
 
     const addBtn = e.target.closest('[data-add-sku]');
     if (addBtn) {
-      // A double click adds once; a second add after a short pause is a real second add.
-      const last = recentAdds.get(addBtn.dataset.addSku) || 0;
-      if (Date.now() - last < 700) return;
-      recentAdds.set(addBtn.dataset.addSku, Date.now());
-      pulseCart();
+      // A double click adds once; a second add after a short pause (or of another size) is a real second add.
       const wrap = addBtn.closest('[data-sku]');
+      const size = wrap?.dataset.size || '';
+      const addKey = cartKey({ sku: addBtn.dataset.addSku, size });
+      if (Date.now() - (recentAdds.get(addKey) || 0) < 700) return;
       const qty = Number(wrap?.querySelector('[data-card-qty]')?.textContent || 1);
-      addToCart(addBtn.dataset.addSku, qty);
+      if (!addToCart(addBtn.dataset.addSku, qty, size)) return; // a size is still needed
+      recentAdds.set(addKey, Date.now());
+      pulseCart();
       if (addBtn.hasAttribute('data-open-drawer') && cartDrawer && typeof cartDrawer.showModal === 'function') {
         cartDrawer.showModal();
       }

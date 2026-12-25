@@ -26,6 +26,7 @@ export function RichTextBox({ labelId, value, onChange, disabled, minRows = 6 }:
     },
     onUpdate: ({ editor: e }) => onChange(docToText(e.getJSON())),
   });
+  // Null until the editor's first change: the toolbar still shows, with nothing pressed.
   const s = useEditorState({
     editor,
     selector: ({ editor: e }) =>
@@ -34,26 +35,26 @@ export function RichTextBox({ labelId, value, onChange, disabled, minRows = 6 }:
 
   return (
     <div className={cn('rounded-lg border border-input bg-card transition focus-within:border-primary focus-within:ring-3 focus-within:ring-primary/15', disabled && 'bg-surface-raised opacity-60')}>
-      {editor && s && !disabled && (
+      {editor && !disabled && (
         <div role="toolbar" aria-label="Text style" className="flex flex-wrap items-center gap-0.5 border-b border-border px-1.5 py-1">
-          <Btn label="Bold" active={s.bold} onClick={() => editor.chain().focus().toggleBold().run()}>
+          <Btn label="Bold" active={!!s?.bold} onClick={() => editor.chain().focus().toggleBold().run()}>
             <Bold className="size-4" />
           </Btn>
-          <Btn label="Italic" active={s.italic} onClick={() => editor.chain().focus().toggleItalic().run()}>
+          <Btn label="Italic" active={!!s?.italic} onClick={() => editor.chain().focus().toggleItalic().run()}>
             <Italic className="size-4" />
           </Btn>
           <Sep />
-          <Btn label="Dot list" active={s.bullet} onClick={() => editor.chain().focus().toggleBulletList().run()}>
+          <Btn label="Dot list" active={!!s?.bullet} onClick={() => editor.chain().focus().toggleBulletList().run()}>
             <List className="size-4" />
           </Btn>
-          <Btn label="Numbered list (1, 2, 3)" active={s.ordered} onClick={() => editor.chain().focus().toggleOrderedList().run()}>
+          <Btn label="Numbered list (1, 2, 3)" active={!!s?.ordered} onClick={() => editor.chain().focus().toggleOrderedList().run()}>
             <ListOrdered className="size-4" />
           </Btn>
           <Sep />
-          <Btn label="Undo" disabled={!s.undo} onClick={() => editor.chain().focus().undo().run()}>
+          <Btn label="Undo" disabled={!s?.undo} onClick={() => editor.chain().focus().undo().run()}>
             <Undo2 className="size-4" />
           </Btn>
-          <Btn label="Redo" disabled={!s.redo} onClick={() => editor.chain().focus().redo().run()}>
+          <Btn label="Redo" disabled={!s?.redo} onClick={() => editor.chain().focus().redo().run()}>
             <Redo2 className="size-4" />
           </Btn>
         </div>

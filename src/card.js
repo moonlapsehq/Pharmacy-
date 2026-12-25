@@ -1,5 +1,5 @@
 // Product card, shared by the static build (build.mjs) and the live shelves (app.js).
-import { money, memberRate, pctLabel, whatsAppUrl } from './order.js';
+import { money, memberRate, pctLabel, whatsAppUrl, hasSizes, withSize, sizePriceRange } from './order.js';
 import { richTextHtml } from './rich-text.js';
 
 /** Whether the product currently has a numeric selling price set in the dashboard. */
@@ -48,7 +48,11 @@ const esc = (s) =>
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 
-export function productCard(p, { memberActive = false, qty = 0 } = {}) {
+export function productCard(product, { memberActive = false, qty = 0 } = {}) {
+  // A product with sizes shows its lowest price ("From" when sizes differ) and opens its page to pick a size.
+  const sized = hasSizes(product);
+  const range = sized ? sizePriceRange(product) : null;
+  const p = range ? { ...product, price: range.price } : product;
   const rate = memberRate(p);
   const eligible = rate > 0;
   const priced = hasPrice(p);
@@ -73,7 +77,9 @@ export function productCard(p, { memberActive = false, qty = 0 } = {}) {
     ? `<p class="prod-member">Member ${pctLabel(rate)} applied</p>`
     : `<p class="prod-member">Members <b class="num">${money(memberPrice)}</b></p>`;
 
-  const action = qty > 0
+  const action = sized
+    ? `<a class="btn-add-cart" href="${href}" aria-label="Choose a size of ${name}">Choose size</a>`
+    : qty > 0
     ? `<div class="card-stepper" role="group" aria-label="Quantity in cart for ${name}">
         <button type="button" data-cart-step="-1" data-sku="${esc(p.sku)}" aria-label="Decrease ${name}">−</button>
         <span class="num">${qty}<span class="sr-only"> in cart</span></span>
@@ -95,7 +101,7 @@ export function productCard(p, { memberActive = false, qty = 0 } = {}) {
       <p class="prod-pack">${esc(p.pack)}</p>
       <p class="prod-price-row">
         ${priced
-          ? `<span class="prod-price num">${money(memberActive && eligible ? memberPrice : p.price)}</span>
+          ? `<span class="prod-price num">${range?.from ? '<small class="prod-from">From</small> ' : ''}${money(memberActive && eligible ? memberPrice : p.price)}</span>
         ${p.mrp && p.mrp > p.price ? `<s class="prod-mrp num">${money(p.mrp)}</s>` : ''}`
           : '<span class="prod-price prod-price--ask">Price on WhatsApp</span>'}
       </p>
@@ -104,13 +110,68 @@ export function productCard(p, { memberActive = false, qty = 0 } = {}) {
   </article>`;
 }
 
-/** The product page body, shared by the static build (one page per product) and the browser (member prices). */
-/** `blogHtml`: the build's "Read on our blog" links for this product, shown under Add to Cart. */
-export function productDetail(p, { memberActive = false, categoryName = '', blogHtml = '' } = {}) {
+/** The price block on the product page; app.js redraws it when a size is picked. `from`: sizes cost different amounts. */
+export function pdpPriceBox(p, { memberActive = false, from = false } = {}) {
   const priced = hasPrice(p);
   const rate = memberRate(p);
   const eligible = rate > 0;
   const memberPrice = eligible && priced ? Math.round(p.price * (1 - rate)) : p.price;
+  const fromLabel = from ? '<span style="font-size:15px;font-weight:600;color:var(--muted);">From</span> ' : '';
+  return priced ? `<div class="summary-box" style="margin-bottom:18px;">
+          <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:12px;">
+            ${fromLabel}<span class="num" style="font-size:28px;font-weight:700;color:var(--blue);">${money(memberActive && eligible ? memberPrice : p.price)}</span>
+            ${p.mrp && p.mrp > p.price ? `<span class="num" style="font-size:15px;color:var(--muted);text-decoration:line-through;">MRP ${money(p.mrp)}</span>` : ''}
+          </div>
+          <p style="margin:6px 0 0;font-size:13.5px;color:${eligible ? 'var(--wa)' : 'var(--muted)'};font-weight:600;">
+            ${
+              eligible
+                ? memberActive
+                  ? `Member ${pctLabel(rate)} discount applied (Standard price ${money(p.price)}).`
+                  : `Member Price (${pctLabel(rate)} off): ${money(memberPrice)} — sign in to apply automatically.`
+                : esc(p.complianceNote || 'No member discount on this item.')
+            }
+          </p>
+        </div>` : `<div class="summary-box" style="margin-bottom:18px;">
+          <p style="margin:0;font-size:20px;font-weight:700;">Price confirmed on WhatsApp</p>
+          <p style="margin:6px 0 0;font-size:13.5px;color:var(--muted);">Add to cart and checkout — Jaimini Pharmacy will reply with today's price on WhatsApp${
+            eligible
+              ? memberActive
+                ? `, with your ${pctLabel(rate)} member discount applied.`
+                : `. Sign in for ${pctLabel(rate)} member discount.`
+              : '.'
+          }</p>
+        </div>`;
+}
+
+/** Size buttons (real radio buttons: keyboard and screen readers work as usual). */
+function sizePicker(p, picked) {
+  const prices = new Set(p.sizes.map((s) => s.price ?? p.price));
+  const showPrice = prices.size > 1;
+  return `<fieldset class="size-pick" data-size-pick>
+    <legend>Size${picked ? '' : ' <span class="size-pick-hint">· choose one</span>'}</legend>
+    <div class="size-pick-opts">
+      ${p.sizes
+        .map((s) => {
+          const price = s.price ?? p.price;
+          return `<label class="size-opt"><input type="radio" name="pdp-size" value="${esc(s.label)}"${s.label === picked ? ' checked' : ''}><span>${esc(s.label)}${
+            showPrice ? `<small class="num">${typeof price === 'number' ? money(price) : 'Ask'}</small>` : ''
+          }</span></label>`;
+        })
+        .join('')}
+    </div>
+  </fieldset>`;
+}
+
+/** The product page body, shared by the static build (one page per product) and the browser (member prices). */
+/** `blogHtml`: the build's "Read on our blog" links for this product, shown under Add to Cart. */
+/** `size`: the size picked so far ('' = none yet). */
+export function productDetail(product, { memberActive = false, categoryName = '', blogHtml = '', size = '' } = {}) {
+  const sized = hasSizes(product);
+  const chosen = sized ? withSize(product, size) : null;
+  const range = sized ? sizePriceRange(product) : null;
+  const p = chosen ?? (range ? { ...product, price: range.price } : product);
+  const rate = memberRate(p);
+  const eligible = rate > 0;
   const meta = [['SKU', p.sku], ['Pack', p.pack], ['Brand', p.brand]].filter(([, v]) => v).map(([k, v]) => `${k}: ${esc(v)}`).join(' · ');
   const notes = [['Storage', p.storage], ['Compliance Note', p.complianceNote]].filter(([, v]) => v);
   const photos = p.images?.length ? p.images : p.img ? [{ small: p.img, large: p.imgLarge || p.img }] : [];
@@ -132,40 +193,20 @@ export function productDetail(p, { memberActive = false, categoryName = '', blog
         <p class="mono" style="margin-bottom:14px;font-size:12.5px;color:var(--muted);">${meta}</p>
         ${p.shortDesc ? `<div class="pdp-desc" data-readmore><div class="pdp-desc-text rich" data-readmore-text>${richTextHtml(p.shortDesc)}</div><button type="button" class="pdp-more" data-readmore-btn hidden aria-expanded="false">Read more</button></div>` : ''}
 
-        ${priced ? `<div class="summary-box" style="margin-bottom:18px;">
-          <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:12px;">
-            <span class="num" style="font-size:28px;font-weight:700;color:var(--blue);">${money(memberActive && eligible ? memberPrice : p.price)}</span>
-            ${p.mrp ? `<span class="num" style="font-size:15px;color:var(--muted);text-decoration:line-through;">MRP ${money(p.mrp)}</span>` : ''}
-          </div>
-          <p style="margin:6px 0 0;font-size:13.5px;color:${eligible ? 'var(--wa)' : 'var(--muted)'};font-weight:600;">
-            ${
-              eligible
-                ? memberActive
-                  ? `Member ${pctLabel(rate)} discount applied (Standard price ${money(p.price)}).`
-                  : `Member Price (${pctLabel(rate)} off): ${money(memberPrice)} — sign in to apply automatically.`
-                : esc(p.complianceNote || 'No member discount on this item.')
-            }
-          </p>
-        </div>` : `<div class="summary-box" style="margin-bottom:18px;">
-          <p style="margin:0;font-size:20px;font-weight:700;">Price confirmed on WhatsApp</p>
-          <p style="margin:6px 0 0;font-size:13.5px;color:var(--muted);">Add to cart and checkout — Jaimini Pharmacy will reply with today's price on WhatsApp${
-            eligible
-              ? memberActive
-                ? `, with your ${pctLabel(rate)} member discount applied.`
-                : `. Sign in for ${pctLabel(rate)} member discount.`
-              : '.'
-          }</p>
-        </div>`}
+        <div data-price-box>${pdpPriceBox(p, { memberActive, from: !chosen && !!range?.from })}</div>
+        ${sized ? sizePicker(product, chosen?.size ?? '') : ''}
 
-        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:20px;" data-sku="${esc(p.sku)}">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:20px;" data-sku="${esc(p.sku)}" data-size="${esc(chosen?.size ?? '')}">
           <div class="qty-step">
             <button type="button" data-card-step="-1" aria-label="Decrease quantity">−</button>
             <span data-card-qty>1</span>
             <button type="button" data-card-step="1" aria-label="Increase quantity">+</button>
           </div>
-          <button type="button" class="btn btn-primary" data-add-sku="${esc(p.sku)}" data-open-drawer>Add to Cart</button>
+          <button type="button" class="btn btn-primary" data-add-sku="${esc(p.sku)}" data-open-drawer${sized && !chosen ? ' disabled aria-describedby="pdp-size-need"' : ''}>Add to Cart</button>
           ${p.rxRequired ? '<a class="btn btn-line" href="/prescription/">Upload Prescription</a>' : ''}
+          ${sized ? `<p class="size-need" id="pdp-size-need" data-size-need${chosen ? ' hidden' : ''}>Choose a size first.</p>` : ''}
         </div>
+
         ${
           p.usage
             ? `<section class="pdp-howto" aria-label="How to use">

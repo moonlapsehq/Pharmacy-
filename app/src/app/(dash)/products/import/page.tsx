@@ -45,6 +45,9 @@ export default async function ImportPage() {
             <b>price</b> and <b>mrp</b> are numbers like 700 or 12.50. An empty price shows &quot;Ask the price on WhatsApp&quot;. Yes/no columns take yes or no.
           </p>
           <p>
+            <b>sizes</b> lists the sizes customers choose from, separated by <code>;</code>, like <code>S; M; L=450</code>. <code>=450</code> gives that size its own price; without it the size costs the selling price. Leave it empty for a product without sizes.
+          </p>
+          <p>
             A column left out of the file keeps each product&apos;s current value. Up to {MAX_ROWS} rows per file, Excel (.xlsx) or CSV, under 4 MB.
           </p>
           <p className="text-xs text-muted-foreground">Columns: {COLUMNS.join(', ')}</p>

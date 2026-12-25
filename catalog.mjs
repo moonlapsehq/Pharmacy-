@@ -62,6 +62,7 @@ async function fromDashboard(url, token) {
       usage: text(p.usage),
       storage: text(p.storage),
       complianceNote: text(p.complianceNote),
+      sizes: readSizes(p.sizes),
       img: first?.small ?? null,
       imgLarge: first?.large ?? null,
       images,
@@ -84,6 +85,16 @@ async function fromDashboard(url, token) {
 export const slugify = (s) => String(s ?? '').normalize('NFKD').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80).replace(/-+$/, '');
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/; // also a folder name in dist/: never anything else
 const isoDate = (v) => (typeof v === 'string' && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : null);
+
+/** A product's sizes from the feed: a name (up to 40 characters, no repeats) and an optional own price; up to 20. */
+export function readSizes(list) {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set();
+  return list
+    .map((s) => ({ label: typeof s?.label === 'string' ? s.label.trim().slice(0, 40) : '', price: price(s?.price) }))
+    .filter((s) => s.label && !seen.has(s.label.toLowerCase()) && seen.add(s.label.toLowerCase()))
+    .slice(0, 20);
+}
 
 /** A product's photos from the feed: both sizes must be https links; up to 8 (the dashboard's limit). */
 export function readImages(list) {

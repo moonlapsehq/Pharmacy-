@@ -13,7 +13,8 @@ export const ORDER_STATUS_LABEL: Record<MemberOrderStatus, string> = {
 
 export const ORDER_REF_RE = /^JP-[0-9]{8}-[A-Z0-9]{4,8}$/;
 
-export type RequestedOrderItem = { sku: string; qty: number };
+/** size: '' (or missing) for a product without sizes. */
+export type RequestedOrderItem = { sku: string; qty: number; size?: string };
 
 export type OrderProductRow = {
   id: string;
@@ -25,6 +26,8 @@ export type OrderProductRow = {
   discountEligible: boolean;
   memberDiscountPct: string | number | null;
   rxRequired: boolean;
+  /** Sizes the customer picks from; price null = the product's price. */
+  sizes?: { label: string; price: number | null }[];
 };
 
 export type ComputedOrderLine = {
@@ -32,6 +35,7 @@ export type ComputedOrderLine = {
   sku: string;
   name: string;
   pack: string;
+  size: string;
   qty: number;
   unitPrice: number | null;
   discountPct: number;
@@ -66,14 +70,19 @@ export function generateOrderRef(now = new Date()): string {
 /** RX-20261224-K7QM: the prescription reference, same shape as an order's. */
 export const generateRxRef = (now = new Date()) => generateOrderRef(now).replace(/^JP-/, 'RX-');
 
-export function mergeRequestedItems(items: RequestedOrderItem[]): RequestedOrderItem[] {
-  const map = new Map<string, number>();
+export function mergeRequestedItems(items: RequestedOrderItem[]): Required<RequestedOrderItem>[] {
+  // One line per product + size: two sizes of the same product stay two lines.
+  const map = new Map<string, Required<RequestedOrderItem>>();
   for (const item of items) {
     const sku = item.sku.trim();
+    const size = (item.size ?? '').trim();
     const qty = Math.max(1, Math.min(999, Math.floor(item.qty)));
-    map.set(sku, Math.min(999, (map.get(sku) ?? 0) + qty));
+    const key = `${sku}\u0000${size.toLowerCase()}`;
+    const line = map.get(key);
+    if (line) line.qty = Math.min(999, line.qty + qty);
+    else map.set(key, { sku, size, qty });
   }
-  return [...map.entries()].map(([sku, qty]) => ({ sku, qty }));
+  return [...map.values()];
 }
 
 /**
@@ -102,7 +111,14 @@ export function computeServerOrderLines(
     if (!prod) {
       return { ok: false, error: `Product "${req.sku}" is no longer available.` };
     }
-    const rawPrice = prod.price === null || prod.price === '' ? null : Number(prod.price);
+    // A product with sizes needs one of its sizes; that size's own price wins over the product's.
+    const sizes = prod.sizes ?? [];
+    const size = sizes.length ? sizes.find((s) => s.label.toLowerCase() === req.size.toLowerCase()) : null;
+    if (sizes.length && !req.size) return { ok: false, error: `Choose a size for "${prod.name}".` };
+    if (sizes.length && !size) return { ok: false, error: `Size "${req.size}" of "${prod.name}" is no longer available. Choose another size.` };
+    const base = size && size.price !== null ? size.price : prod.price;
+    const rawPrice = base === null || base === '' ? null : Number(base);
+    const sizeLabel = size?.label ?? '';
     const priced = typeof rawPrice === 'number' && Number.isFinite(rawPrice) && rawPrice >= 0;
     const discountPct = memberDiscountPct(prod, categoryPctMap.get(prod.categoryId) ?? null, rules);
     if (prod.rxRequired) hasRxItems = true;
@@ -114,6 +130,7 @@ export function computeServerOrderLines(
         sku: prod.sku,
         name: prod.name,
         pack: prod.pack ?? '',
+        size: sizeLabel,
         qty: req.qty,
         unitPrice: null,
         discountPct,
@@ -136,6 +153,7 @@ export function computeServerOrderLines(
       sku: prod.sku,
       name: prod.name,
       pack: prod.pack ?? '',
+      size: sizeLabel,
       qty: req.qty,
       unitPrice: rawPrice,
       discountPct,
@@ -170,6 +188,7 @@ export type SerializedMemberOrderItem = {
   sku: string;
   name: string;
   pack: string;
+  size: string;
   qty: number;
   priced: boolean;
   unitPrice: number | null;
@@ -229,6 +248,7 @@ export function serializeMemberOrder(
     sku: string;
     name: string;
     pack: string;
+    size?: string;
     qty: number;
     unitPrice: string | number | null;
     discountPct: string | number;
@@ -246,6 +266,7 @@ export function serializeMemberOrder(
       sku: i.sku,
       name: i.name,
       pack: i.pack,
+      size: i.size ?? '',
       qty: i.qty,
       priced: unitPrice !== null,
       unitPrice,

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { EMPTY_PRODUCT, ProductInput, ProductListQuery, productListHref, productSlug, productValues, toFormValues } from './schema';
+import { EMPTY_PRODUCT, ProductInput, ProductListQuery, productListHref, productSlug, productValues, sizesFromCell, sizesToCell, toFormValues } from './schema';
 
 const base = { ...EMPTY_PRODUCT, sku: 'JP-001', name: 'Digital Thermometer', categoryId: '7d3f1c2e-8a4b-4c5d-9e6f-1a2b3c4d5e6f', price: null, mrp: null };
 
@@ -33,7 +33,8 @@ test('empty text fields are stored as null, and the slug comes from name + SKU',
 });
 
 test('form values turn database nulls into empty strings', () => {
-  const f = toFormValues({ ...EMPTY_PRODUCT, sku: 'A', name: 'B', categoryId: 'c', brand: null, price: null, mrp: '10', shortDesc: null, usage: null, storage: null, complianceNote: null, pack: null });
+  const f = toFormValues({ ...EMPTY_PRODUCT, sku: 'A', name: 'B', categoryId: 'c', brand: null, price: null, mrp: '10', shortDesc: null, usage: null, storage: null, complianceNote: null, pack: null, sizes: [{ label: 'M', price: null }, { label: 'L', price: 450 }] });
+  assert.deepEqual(f.sizes, [{ label: 'M', price: '' }, { label: 'L', price: '450' }]);
   assert.equal(f.brand, '');
   assert.equal(f.price, '');
   assert.equal(f.mrp, '10');
@@ -91,4 +92,23 @@ test('long descriptions and how-to-use text are accepted (only a 20,000 characte
   assert.equal(r.shortDesc, long.trim());
   assert.equal(r.usage, long.trim());
   assert.equal(ProductInput.safeParse({ ...base, shortDesc: 'x'.repeat(20001) }).success, false);
+});
+
+test('sizes: names required and unique, own price optional, saved as numbers', () => {
+  const v = productValues(ProductInput.parse({ ...base, sizes: [{ label: ' S ', price: null }, { label: 'L', price: 'Rs 1,200' }] }));
+  assert.deepEqual(v.sizes, [{ label: 'S', price: null }, { label: 'L', price: 1200 }]);
+  assert.deepEqual(productValues(ProductInput.parse(base)).sizes, []);
+  assert.equal(ProductInput.safeParse({ ...base, sizes: [{ label: 'M', price: null }, { label: 'm', price: null }] }).success, false);
+  assert.equal(ProductInput.safeParse({ ...base, sizes: [{ label: '', price: null }] }).success, false);
+  assert.equal(ProductInput.safeParse({ ...base, sizes: [{ label: 'M', price: 'ten' }] }).success, false);
+  assert.equal(ProductInput.safeParse({ ...base, sizes: [{ label: 'A;B', price: null }] }).success, false);
+  assert.equal(ProductInput.safeParse({ ...base, sizes: Array.from({ length: 21 }, (_, i) => ({ label: `S${i}`, price: null })) }).success, false);
+});
+
+test('Excel sizes column: "S; M; L=450" both ways', () => {
+  assert.deepEqual(sizesFromCell('S; M ;L=450;;'), [{ label: 'S', price: null }, { label: 'M', price: null }, { label: 'L', price: '450' }]);
+  assert.equal(sizesToCell([{ label: 'S', price: null }, { label: 'L', price: 450 }]), 'S; L=450');
+  assert.deepEqual(sizesFromCell(''), []);
+  const back = productValues(ProductInput.parse({ ...base, sizes: sizesFromCell(sizesToCell([{ label: '100 ml', price: null }, { label: '200 ml', price: 12.5 }])) })).sizes;
+  assert.deepEqual(back, [{ label: '100 ml', price: null }, { label: '200 ml', price: 12.5 }]);
 });

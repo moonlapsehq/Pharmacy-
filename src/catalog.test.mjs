@@ -61,3 +61,14 @@ test('a product keeps all its photos, in order, and drops bad ones', () => {
   assert.deepEqual(readImages(undefined), []);
   assert.equal(readImages(Array.from({ length: 12 }, (_, i) => ph(i))).length, 8);
 });
+
+test('sizes from the feed: names trimmed and unique, bad prices dropped, at most 20', async () => {
+  const { readSizes } = await import('../catalog.mjs');
+  assert.deepEqual(readSizes([{ label: ' M ', price: null }, { label: 'm', price: 5 }, { label: 'XL', price: 950 }, { label: '', price: 1 }, { label: 'L', price: -3 }, null]), [
+    { label: 'M', price: null },
+    { label: 'XL', price: 950 },
+    { label: 'L', price: null },
+  ]);
+  assert.deepEqual(readSizes(undefined), []);
+  assert.equal(readSizes(Array.from({ length: 30 }, (_, i) => ({ label: `S${i}` }))).length, 20);
+});

@@ -22,6 +22,7 @@ const CreateOrderInput = z.object({
       z.object({
         sku: z.string().trim().min(1).max(40),
         qty: z.coerce.number().int().min(1).max(999),
+        size: z.string().trim().max(40).optional(),
       })
     )
     .min(1, 'Your cart is empty.')
@@ -137,6 +138,7 @@ export async function POST(req: Request) {
         discountEligible: p.discountEligible,
         memberDiscountPct: p.memberDiscountPct,
         rxRequired: p.rxRequired,
+        sizes: p.sizes,
       })
       .from(p)
       .innerJoin(c, eq(c.id, p.categoryId))
@@ -194,6 +196,7 @@ export async function POST(req: Request) {
           sku: line.sku,
           name: line.name,
           pack: line.pack,
+          size: line.size,
           qty: line.qty,
           unitPrice: line.unitPrice === null ? null : String(line.unitPrice),
           discountPct: String(line.discountPct),

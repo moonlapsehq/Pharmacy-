@@ -90,6 +90,7 @@ export async function GET(req: Request) {
       usage: r.usage,
       storage: r.storage,
       complianceNote: r.complianceNote,
+      sizes: r.sizes,
       updatedAt: r.updatedAt?.toISOString() ?? null,
       images: images
         .filter((i) => i.productId === r.id)

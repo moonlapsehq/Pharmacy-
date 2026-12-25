@@ -1,6 +1,32 @@
 // Pure order calculation, duplicate-safe reference generation, and WhatsApp payload formatting.
 import { DISCOUNT_CONFIG, SITE } from '../data.js';
 
+// --- Sizes (S, M, L, 100 ml ...) ---
+const productSizes = (p) => (Array.isArray(p?.sizes) ? p.sizes : []);
+export const hasSizes = (p) => productSizes(p).length > 0;
+/**
+ * The product as bought in one size: that size's own price, or the product's. null when the product
+ * has sizes and `label` isn't one of them. A product without sizes ignores `label`.
+ */
+export function withSize(p, label = '') {
+  const sizes = productSizes(p);
+  if (!sizes.length) return { ...p, size: '' };
+  const want = String(label ?? '').trim().toLowerCase();
+  const s = want ? sizes.find((x) => x.label.toLowerCase() === want) : null;
+  return s ? { ...p, size: s.label, price: s.price ?? p.price } : null;
+}
+/** Before a size is picked: the lowest price, and whether the sizes cost different amounts ("From Rs. X"). */
+export function sizePriceRange(p) {
+  const prices = productSizes(p).map((s) => s.price ?? p.price);
+  const known = prices.filter((x) => typeof x === 'number');
+  if (!known.length) return { price: null, from: false };
+  return { price: Math.min(...known), from: new Set(prices).size > 1 };
+}
+/** A cart line's identity: two sizes of one product are two lines. SKUs never contain "|". */
+export const cartKey = (i) => (i.size ? `${i.sku}|${i.size}` : i.sku);
+/** "Knee Brace (Size: M)" in the cart, the WhatsApp message and orders. */
+export const nameWithSize = (l) => (l.size ? `${l.name} (Size: ${l.size})` : l.name);
+
 export const pctLabel = (rate) => `${+(rate * 100).toFixed(2)}%`;
 export const money = (n) => 'Rs. ' + Math.round(Number(n) || 0).toLocaleString('en-IN');
 
@@ -106,7 +132,7 @@ export function calculateTotals(items, { isMember = false, discountConfig = DISC
 
 export function cartFingerprint(items, isMember, fulfillment = 'delivery') {
   const parts = (items || [])
-    .map((i) => `${i.sku}:${Math.max(1, Math.floor(Number(i.qty) || 1))}`)
+    .map((i) => `${cartKey(i)}:${Math.max(1, Math.floor(Number(i.qty) || 1))}`)
     .sort()
     .join('|');
   return `${parts}#m=${isMember ? 1 : 0}#f=${fulfillment}`;
@@ -154,9 +180,9 @@ export function buildWhatsAppMessage({
     else if (isMember && !l.eligible) tags.push('Discount Excluded');
     const tagText = tags.length ? ` [${tags.join(', ')}]` : '';
     if (l.priced === false) {
-      return `${idx + 1}. ${l.name} (${l.pack}) x ${l.qty} — Price to be confirmed${tagText}`;
+      return `${idx + 1}. ${nameWithSize(l)} (${l.pack}) x ${l.qty} — Price to be confirmed${tagText}`;
     }
-    return `${idx + 1}. ${l.name} (${l.pack}) x ${l.qty} @ ${money(l.unitPrice)} = ${money(l.lineTotal)}${tagText}`;
+    return `${idx + 1}. ${nameWithSize(l)} (${l.pack}) x ${l.qty} @ ${money(l.unitPrice)} = ${money(l.lineTotal)}${tagText}`;
   });
 
   const lines = [

@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { db, t, withActor } from '@/db';
 import { requireStaff } from '@/features/auth/dal';
 import { fail } from '@/lib/action';
-import { ProductInput, productValues, type ProductData } from './schema';
+import { ProductInput, productValues, sizesFromCell, type ProductData } from './schema';
 import { isFlag, parseFlag, readProductSheet, SheetError, type Column } from './sheet';
 
 type RowError = { line: number; message: string };
@@ -96,6 +96,8 @@ export async function importProducts(form: FormData, apply: boolean): Promise<Im
       discountEligible: flags.discountEligible ?? current?.discountEligible ?? true,
       // Empty = the standard (or category) rate; a missing column keeps what the product has.
       memberDiscountPct: keep('member_discount_pct', r.member_discount_pct ?? '', current?.memberDiscountPct ?? null, null),
+      // "S; M; L=450". A file without the column keeps the product's sizes.
+      sizes: keep('sizes', sizesFromCell(r.sizes ?? ''), current?.sizes ?? [], []),
     };
     const parsed = ProductInput.safeParse(input);
     if (!parsed.success) {
@@ -128,7 +130,7 @@ export async function importProducts(form: FormData, apply: boolean): Promise<Im
             price: ex('price'), mrp: ex('mrp'), shortDesc: ex('short_desc'), usage: ex('usage'), storage: ex('storage'), complianceNote: ex('compliance_note'),
             published: ex('published'), featured: ex('featured'), bestseller: ex('bestseller'), newArrival: ex('new_arrival'),
             specialOffer: ex('special_offer'), rxRequired: ex('rx_required'), discountEligible: ex('discount_eligible'),
-            memberDiscountPct: ex('member_discount_pct'),
+            memberDiscountPct: ex('member_discount_pct'), sizes: ex('sizes'),
           },
         });
     }
