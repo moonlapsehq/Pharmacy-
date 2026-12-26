@@ -17,13 +17,14 @@ const API_URL = (() => {
   if (!/^https?:\/\/[a-z0-9.-]+(:\d+)?\/?$/i.test(fromEnv)) throw new Error(`API_URL must look like https://admin.example.com, got ${fromEnv}`);
   return fromEnv.replace(/\/$/, '');
 })();
+import { wheelSvg } from './src/lucky-wheel.js';
 import { loadCatalog, BANNER_SLOTS } from './catalog.mjs';
 import { money, whatsAppUrl, isItemDiscountEligible, memberRate, pctLabel } from './src/order.js';
 import { productCard, productMedia, hasPrice, productDetail, productUrl } from './src/card.js';
 import { renderPost, postText, readingMinutes } from './src/blog-render.js';
 import { richTextPlain } from './src/rich-text.js';
 
-const { CATEGORIES, PRODUCTS, POSTS, BANNER = {}, MEMBER_PCT, source: CATALOG_SOURCE } = await loadCatalog();
+const { CATEGORIES, PRODUCTS, POSTS, BANNER = {}, MEMBER_PCT, LUCKY_DRAW = false, source: CATALOG_SOURCE } = await loadCatalog();
 // The standard member discount: set in the dashboard, else the sample rate in data.js.
 const STD_PCT = MEMBER_PCT ?? +(DISCOUNT_CONFIG.rate * 100).toFixed(2);
 const PCT = `${STD_PCT}%`;
@@ -42,7 +43,7 @@ const esc = (s) =>
     .replace(/"/g, '&quot;');
 
 const ic = (id) => `<svg class="ic" aria-hidden="true"><use href="#${id}"/></svg>`;
-/** Category picture: site artwork, else its first product photo, else the plain pharmacy-cross tile. */
+/** Category picture: the photo uploaded in the dashboard, else site artwork, else its first product photo, else the plain pharmacy-cross tile. */
 const catPic = (c, attrs, cls) => {
   const src = c.photo || (c.image ? `/images/${c.image}.webp` : c.img);
   return src ? `<img src="${esc(src)}" ${attrs}>` : productMedia({}, { cls });
@@ -100,6 +101,9 @@ const SKELETONS = {
 };
 
 const SVG_SPRITE = `<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+  <symbol id="i-gift" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5"/></symbol>
+  <symbol id="i-truck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2M15 18H9M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.62l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></symbol>
   <symbol id="i-share" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></symbol>
   <symbol id="i-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></symbol>
   <symbol id="i-mail" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></symbol>
@@ -127,6 +131,7 @@ function layout({ title, description, path, bodyClass = '', content, ogImage = `
     ['Shop', '/shop/'],
     ['Categories', '/categories/', CATEGORIES.map((c) => [c.name, `/shop/?cat=${encodeURIComponent(c.slug)}`])],
     ...(POSTS.length ? [['Blog', '/blog/']] : []),
+    ...(LUCKY_DRAW ? [['Lucky Draw', '/lucky-draw/']] : []),
     ['About', '/about/', [['About us', '/about/'], ['Contact & location', '/contact/'], ['FAQ', '/faq/'], ['Privacy Policy', '/privacy-policy/']]],
   ];
 
@@ -269,6 +274,7 @@ function layout({ title, description, path, bodyClass = '', content, ogImage = `
           <ul class="foot-links">
             <li><a href="/shop/">Shop All Products</a></li>
             <li><a href="/prescription/">Prescription Upload</a></li>
+            ${LUCKY_DRAW ? '<li><a href="/lucky-draw/">Lucky Draw</a></li>' : ''}
             <li><a href="/cart/">Shopping Cart</a></li>
             <li><a href="/checkout/">WhatsApp Checkout</a></li>
             <li><a href="/login/">Customer Login</a></li>
@@ -351,6 +357,8 @@ function layout({ title, description, path, bodyClass = '', content, ogImage = `
         <a class="nav-tile-wa" href="/checkout/">${ic('i-wa')}<span>Order on WhatsApp</span></a>
         <a href="/login/" data-auth-link>${ic('i-user')}<span>Sign In</span></a>
       </div>
+
+      ${LUCKY_DRAW ? `<a class="nav-promo" href="/lucky-draw/">${ic('i-gift')}<span><strong>Lucky Draw</strong><small>Members spin free every day</small></span>${ic('i-chevron-r')}</a>` : ''}
 
       <section aria-labelledby="nav-cats-title">
         <div class="nav-h"><h3 id="nav-cats-title">Shop by category</h3><a href="/shop/">See all</a></div>
@@ -588,7 +596,21 @@ ${SLIDES.map((slide, i) => slide(i + 1, SLIDES.length)).join('')}
       </dl>
     </section>
 
-    <section class="shelf shelf-tint" id="featured-products">
+    ${LUCKY_DRAW ? `<section class="shelf" id="lucky-draw" aria-labelledby="home-ld-title">
+      <div class="wrap">
+        <a class="ld-band" href="/lucky-draw/">
+          <span class="ld-band-wheel" aria-hidden="true">${wheelSvg()}</span>
+          <span class="ld-band-text">
+            <span class="ld-band-k">Lucky Draw · Members only</span>
+            <strong id="home-ld-title">Spin free every day</strong>
+            <span>Win up to Rs. 100 off or Free Delivery on your next order.</span>
+          </span>
+          <span class="btn btn-white ld-band-go">Spin now ${ic('i-chevron-r')}</span>
+        </a>
+      </div>
+    </section>
+
+    ` : ''}<section class="shelf shelf-tint" id="featured-products">
       <div class="wrap">
         <div class="shelf-head">
           <h2 class="shelf-title">In the shop</h2>
@@ -1106,6 +1128,60 @@ const prescriptionHtml = layout({
   `,
 });
 
+// --- LUCKY DRAW PAGE ---
+// Built always, linked only when the owner has it on.
+const luckyDrawHtml = layout({
+  title: `Lucky Draw | ${SITE.titleCaseName}`,
+  description: 'Jaimini Pharmacy members spin the Lucky Draw once every 24 hours to win a discount or free delivery on their next order.',
+  path: '/lucky-draw/',
+  noindex: true,
+  content: `
+    <section class="page-head page-head--slim ld-head">
+      <div class="wrap">
+        ${crumbsNav([['Home', '/'], ['Lucky Draw', '/lucky-draw/']])}
+        <h1 class="sec-title">Lucky Draw</h1>
+        <p class="sec-sub">Members get one free spin every 24 hours. Win up to Rs. 100 off or Free Delivery on your next order.</p>
+      </div>
+    </section>
+    <section class="sec ld-sec">
+      <div class="wrap ld-grid">
+        <div class="ld-stage">
+          <div class="ld-wheel-box">
+            ${wheelSvg()}
+            <svg class="ld-pointer" viewBox="0 0 40 50" aria-hidden="true" focusable="false"><path d="M20 48 4.5 19A16 16 0 1 1 35.5 19Z" fill="#F5B400" stroke="#172033" stroke-width="2.5" stroke-linejoin="round"/><circle cx="20" cy="16" r="5.5" fill="#FFFFFF" stroke="#172033" stroke-width="2"/></svg>
+            <button type="button" class="ld-hub" data-ld-hub aria-label="Spin the wheel">SPIN</button>
+          </div>
+          <canvas class="ld-confetti" aria-hidden="true"></canvas>
+        </div>
+        <div class="ld-panel" id="ld-panel" aria-busy="true">
+          <div class="skel-wrap" style="display:grid;gap:14px;" aria-hidden="true">${line('35%')}${line('75%', ' skel-h2')}${line('95%')}${line('80%')}<span class="skel skel-btn" style="width:160px;margin-top:6px"></span></div>
+        </div>
+        <p id="ld-live" class="sr-only" aria-live="polite"></p>
+      </div>
+    </section>
+    <section class="sec sec-ice" data-ld-history hidden>
+      <div class="wrap">
+        <div class="policy-card ld-history-card">
+          <h2 class="ld-info-h">Your last spins</h2>
+          <ul class="ld-history"></ul>
+        </div>
+      </div>
+    </section>
+    <dialog id="ld-result" class="modal ld-result" aria-labelledby="ld-result-title">
+      <div class="ld-result-body">
+        <span class="ld-result-ic" data-ld-result-ic></span>
+        <p class="ld-result-eyebrow" data-ld-result-eyebrow></p>
+        <h2 id="ld-result-title" data-ld-result-title></h2>
+        <p class="ld-result-text" data-ld-result-text></p>
+        <div class="ld-actions ld-actions--center">
+          <a class="btn btn-primary" href="/shop/" data-ld-result-shop>${ic('i-bag')}<span>Shop now</span></a>
+          <button type="button" class="btn btn-line" data-ld-result-close>Close</button>
+        </div>
+      </div>
+    </dialog>
+  `,
+});
+
 // --- 11. ABOUT US PAGE ---
 const aboutHtml = layout({
   title: `About Us | ${SITE.titleCaseName} (${SITE.nepaliName})`,
@@ -1409,6 +1485,7 @@ const PAGES = [
   ['register/index.html', registerHtml, null, true],
   ['account/index.html', accountHtml, null, true],
   ['prescription/index.html', prescriptionHtml],
+  ['lucky-draw/index.html', luckyDrawHtml, null, true],
   ['about/index.html', aboutHtml],
   ['contact/index.html', contactHtml],
   ['faq/index.html', faqHtml],
@@ -1432,7 +1509,7 @@ cpSync('src', `${OUT}/src`, {
 });
 cpSync('data.js', `${OUT}/data.js`);
 // The browser code reads the catalog from here (same data the pages were built from).
-writeFileSync(`${OUT}/catalog.js`, `// Generated by build.mjs from ${CATALOG_SOURCE}. Do not edit.\nexport const CATEGORIES = ${JSON.stringify(CATEGORIES)};\nexport const PRODUCTS = ${JSON.stringify(PRODUCTS)};\nexport const MEMBER_PCT = ${JSON.stringify(STD_PCT)};\nexport const API_URL = ${JSON.stringify(API_URL)};\n`);
+writeFileSync(`${OUT}/catalog.js`, `// Generated by build.mjs from ${CATALOG_SOURCE}. Do not edit.\nexport const CATEGORIES = ${JSON.stringify(CATEGORIES)};\nexport const PRODUCTS = ${JSON.stringify(PRODUCTS)};\nexport const MEMBER_PCT = ${JSON.stringify(STD_PCT)};\nexport const API_URL = ${JSON.stringify(API_URL)};\nexport const LUCKY_DRAW = ${JSON.stringify(LUCKY_DRAW)};\n`);
 
 for (const [rel, html] of PAGES) {
   const full = `${OUT}/${rel}`;

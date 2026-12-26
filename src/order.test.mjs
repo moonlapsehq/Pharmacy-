@@ -8,6 +8,7 @@ import {
   stableOrderRef,
   buildWhatsAppMessage,
   whatsAppUrl,
+  rewardPreview,
 } from './order.js';
 import { DISCOUNT_CONFIG } from '../data.js';
 
@@ -246,4 +247,38 @@ test('sizes: the WhatsApp message names the size', async () => {
   const totals = calculateTotals([{ ...withSize(brace, 'XL'), qty: 2 }]);
   const msg = buildWhatsAppMessage({ totals, orderRef: 'JP-20261225-ABCD' });
   assert.match(msg, /Knee Brace \(Size: XL\) \(1 piece\) x 2 @ Rs\. 950 = Rs\. 1,900/);
+});
+
+test('Lucky Draw: the WhatsApp message shows the reward the server saved and the lower total', () => {
+  const totals = calculateTotals([{ ...neb, qty: 2 }], { isMember: true, discountConfig: DISCOUNT_CONFIG }); // 1400 - 70 = 1330
+  const base = { orderRef: 'JP-20261225-AB12', customer: { name: 'Sita', mobile: '9846012345', fulfillment: 'delivery' }, totals, isMember: true };
+  const msg = buildWhatsAppMessage({ ...base, reward: { prize: 'rs50', label: 'Rs. 50 off', amount: 50, discount: 50 } });
+  assert.match(msg, /Lucky Draw Reward \(Rs\. 50 off\): -Rs\. 50/);
+  assert.match(msg, /Final Order Total: Rs\. 1,280/);
+  const free = buildWhatsAppMessage({ ...base, reward: { prize: 'free_delivery', label: 'Free Delivery', amount: 0, discount: 0 } });
+  assert.match(free, /Lucky Draw Reward: Free Delivery \(no delivery charge\)/);
+  assert.match(free, /Final Order Total: Rs\. 1,330/);
+  assert.doesNotMatch(buildWhatsAppMessage(base), /Lucky Draw/);
+  // A guest message never carries a reward, whatever is passed in.
+  assert.doesNotMatch(buildWhatsAppMessage({ ...base, isMember: false, reward: { prize: 'rs100', label: 'x', amount: 100, discount: 100 } }), /Lucky Draw/);
+});
+
+test('Lucky Draw: unpriced items get the reward noted for staff to take off', () => {
+  const unpriced = { ...neb, sku: 'T-ASK', price: null };
+  const totals = calculateTotals([{ ...unpriced, qty: 1 }], { isMember: true, discountConfig: DISCOUNT_CONFIG });
+  const msg = buildWhatsAppMessage({ orderRef: 'JP-20261225-AB13', customer: { name: 'Sita' }, totals, isMember: true, reward: { prize: 'rs100', label: 'Rs. 100 off', amount: 100, discount: 0 } });
+  assert.match(msg, /Please take the remaining Rs\. 100 off the confirmed price/);
+});
+
+test('Lucky Draw: the cart preview follows the server rule', () => {
+  const t = (total, hasUnpricedItems = false) => ({ total, hasUnpricedItems });
+  const w = (prize, amount) => ({ prize, label: prize, amount, state: 'waiting' });
+  assert.equal(rewardPreview(w('rs50', 50), t(500)).discount, 50);
+  assert.equal(rewardPreview(w('rs100', 100), t(60)).discount, 60);
+  assert.equal(rewardPreview(w('rs10', 10), t(0)), null);
+  assert.equal(rewardPreview(w('rs10', 10), t(0, true)).discount, 0);
+  assert.equal(rewardPreview(w('free_delivery', 0), t(300), 'pickup'), null);
+  assert.equal(rewardPreview(w('free_delivery', 0), t(300), 'delivery').prize, 'free_delivery');
+  assert.equal(rewardPreview({ ...w('rs50', 50), state: 'used' }, t(500)), null);
+  assert.equal(rewardPreview(null, t(500)), null);
 });

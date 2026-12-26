@@ -171,6 +171,16 @@ export async function createMemberOrder({ orderRef, items, fulfillment, address,
   });
 }
 
+/** The member's Lucky Draw: whether they can spin, when next, any reward waiting, last spins. */
+export async function fetchLuckyDraw() {
+  return request('/api/member/lucky-draw');
+}
+
+/** One spin. Sends nothing but the session cookie: the server draws the prize. */
+export async function spinLuckyDraw() {
+  return request('/api/member/lucky-draw', { method: 'POST', body: {} });
+}
+
 /** The signed-in member's prescriptions, newest first. */
 export async function fetchMemberPrescriptions() {
   return request('/api/member/prescriptions');

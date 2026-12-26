@@ -167,13 +167,40 @@ export function stableOrderRef(fingerprint, existingSession = null, now = new Da
   };
 }
 
+/**
+ * What a waiting Lucky Draw reward would take off this cart. Only a preview: the server applies
+ * the reward itself when the order is saved (app/src/features/lucky-draw/prizes.ts, same rule).
+ */
+export function rewardPreview(reward, totals, fulfillment = 'whatsapp') {
+  if (!reward || reward.state !== 'waiting') return null;
+  if (reward.prize === 'free_delivery') return fulfillment === 'pickup' ? null : { prize: reward.prize, label: reward.label, amount: 0, discount: 0 };
+  const amount = Math.max(0, Number(reward.amount) || 0);
+  const discount = Math.round(Math.min(amount, Math.max(0, totals.total)) * 100) / 100;
+  if (discount <= 0 && !totals.hasUnpricedItems) return null;
+  return { prize: reward.prize, label: reward.label, amount, discount };
+}
+
+/** WhatsApp lines for a reward the server applied to the order. */
+function rewardLines(reward) {
+  if (!reward) return [];
+  if (reward.prize === 'free_delivery') return ['Lucky Draw Reward: Free Delivery (no delivery charge)'];
+  const out = [`Lucky Draw Reward (${reward.label}): -${money(reward.discount)}`];
+  const rest = reward.amount - reward.discount;
+  if (rest > 0) out.push(`(Please take the remaining ${money(rest)} off the confirmed price.)`);
+  return out;
+}
+
 export function buildWhatsAppMessage({
   orderRef,
   customer = null,
   totals,
   isMember = false,
   rxSummary = null,
+  reward = null,
 }) {
+  // Only a reward the server saved on a member's order counts.
+  const won = isMember && reward ? reward : null;
+  const finalTotal = totals.total - (won?.discount || 0);
   const itemLines = totals.lines.map((l, idx) => {
     const tags = [];
     if (l.rxRequired) tags.push('Rx Required');
@@ -228,6 +255,7 @@ export function buildWhatsAppMessage({
         ? 'Total: Price to be confirmed on WhatsApp (member discount applies on eligible items)'
         : 'Total: Price to be confirmed on WhatsApp'
     );
+    lines.push(...rewardLines(won));
   } else if (totals.hasUnpricedItems && totals.hasPricedItems) {
     if (isMember) {
       lines.push(`Priced Items Subtotal: ${money(totals.subtotal)}`);
@@ -240,7 +268,8 @@ export function buildWhatsAppMessage({
       } else if (totals.hasExcludedItems) {
         lines.push('Member Discount: Rs. 0 (selected items are excluded under pharmacy compliance rules)');
       }
-      lines.push(`Priced Items Total: ${money(totals.total)} (+ price of unpriced item(s) to be confirmed on WhatsApp)`);
+      lines.push(...rewardLines(won));
+      lines.push(`Priced Items Total: ${money(finalTotal)} (+ price of unpriced item(s) to be confirmed on WhatsApp)`);
     } else {
       lines.push(`Priced Items Total: ${money(totals.total)} (+ price of unpriced item(s) to be confirmed on WhatsApp)`);
     }
@@ -255,7 +284,8 @@ export function buildWhatsAppMessage({
     } else if (totals.hasExcludedItems) {
       lines.push('Member Discount: Rs. 0 (selected items are excluded under pharmacy compliance rules)');
     }
-    lines.push(`Final Order Total: ${money(totals.total)}`);
+    lines.push(...rewardLines(won));
+    lines.push(`Final Order Total: ${money(finalTotal)}`);
   } else {
     lines.push(`Total: ${money(totals.total)}`);
   }

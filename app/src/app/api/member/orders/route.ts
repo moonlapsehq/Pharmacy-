@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db, t } from '@/db';
 import { getDiscountRules } from '@/features/discounts/queries';
+import { rewardForOrder } from '@/features/lucky-draw/prizes';
 import { assertAllowedOrigin, jsonWithCors, preflight } from '@/features/members/cors';
 import { ORDER_REF_RE, computeServerOrderLines, generateOrderRef, mergeRequestedItems, serializeMemberOrder } from '@/features/members/orders';
 import { checkRateLimit } from '@/features/members/rate-limit';
@@ -167,6 +168,21 @@ export async function POST(req: Request) {
       : (input.address ?? member.address ?? '').trim() || null;
 
   const created = await db.transaction(async (tx) => {
+    // The member's waiting Lucky Draw reward, locked so two orders at once can't both use it
+    // (the second waits, then finds it used). Its value comes from the database, never the browser.
+    const [waiting] = await tx.execute<{ id: string; prize: string; amount: string }>(sql`
+      select id, prize, amount from jaimini.member_spins
+      where member_id = ${member.id} and prize <> 'try_again' and used_at is null and expires_at > now()
+      order by spun_at desc limit 1
+      for update`);
+    const reward = waiting
+      ? rewardForOrder(
+          { prize: waiting.prize, amount: Number(waiting.amount) },
+          { total: computed.data.total, hasUnpricedItems: computed.data.hasUnpricedItems, fulfillment: input.fulfillment }
+        )
+      : ({ apply: false } as const);
+    const rewardDiscount = reward.apply ? reward.discount : 0;
+
     const [order] = await tx
       .insert(o)
       .values({
@@ -181,11 +197,18 @@ export async function POST(req: Request) {
         notes: input.notes?.trim() || null,
         subtotal: String(computed.data.subtotal),
         discountAmount: String(computed.data.discountAmount),
-        total: String(computed.data.total),
+        total: String(Math.round((computed.data.total - rewardDiscount) * 100) / 100),
         hasUnpricedItems: computed.data.hasUnpricedItems,
         hasRxItems: computed.data.hasRxItems,
+        ...(reward.apply ? { rewardPrize: reward.prize, rewardAmount: String(reward.amount), rewardDiscount: String(rewardDiscount) } : {}),
       })
       .returning();
+
+    // Only these two columns: the app's database role may not change anything else in a spin,
+    // and the database refuses a used, expired or someone else's reward.
+    if (reward.apply && waiting) {
+      await tx.execute(sql`update jaimini.member_spins set used_at = now(), used_order_id = ${order.id} where id = ${waiting.id}`);
+    }
 
     const insertedItems = await tx
       .insert(oi)

@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { prizeLabel } from '@/features/lucky-draw/prizes';
 import { memberDiscountPct, type DiscountRules } from '@/features/discounts/rules';
 
 export const ORDER_STATUSES = ['pending', 'approved', 'completed', 'cancelled'] as const;
@@ -215,6 +216,8 @@ export type SerializedMemberOrder = {
   hasPricedItems: boolean;
   hasUnpricedItems: boolean;
   hasRxItems: boolean;
+  /** A Lucky Draw reward used on this order; discount is what came off the total. */
+  reward: { prize: string; label: string; amount: number; discount: number } | null;
   staffNote: string;
   reviewedAt: string | null;
   createdAt: string;
@@ -238,6 +241,9 @@ export function serializeMemberOrder(
     total: string | number;
     hasUnpricedItems: boolean;
     hasRxItems: boolean;
+    rewardPrize?: string | null;
+    rewardAmount?: string | number;
+    rewardDiscount?: string | number;
     staffNote: string | null;
     reviewedAt: Date | null;
     createdAt: Date;
@@ -294,6 +300,9 @@ export function serializeMemberOrder(
     hasPricedItems: serializedItems.some((i) => i.priced),
     hasUnpricedItems: order.hasUnpricedItems,
     hasRxItems: order.hasRxItems,
+    reward: order.rewardPrize
+      ? { prize: order.rewardPrize, label: prizeLabel(order.rewardPrize), amount: Number(order.rewardAmount ?? 0), discount: Number(order.rewardDiscount ?? 0) }
+      : null,
     staffNote: order.staffNote ?? '',
     reviewedAt: order.reviewedAt ? order.reviewedAt.toISOString() : null,
     createdAt: order.createdAt.toISOString(),

@@ -1,6 +1,6 @@
 import { SITE, DISCOUNT_CONFIG } from '../data.js';
 // Written by build.mjs from the dashboard's published catalog (or the sample in data.js).
-import { CATEGORIES, PRODUCTS, MEMBER_PCT } from '../catalog.js';
+import { CATEGORIES, PRODUCTS, MEMBER_PCT, LUCKY_DRAW } from '../catalog.js';
 // The standard member discount, for wording; prices use each product's own rate.
 const PCT = `${MEMBER_PCT}%`;
 import {
@@ -16,7 +16,9 @@ import {
   withSize,
   cartKey,
   nameWithSize,
+  rewardPreview,
 } from './order.js';
+import { bindLuckyDraw } from './lucky-draw.js';
 import { validateRxFile, formatBytes } from './rx.js';
 import { productCard, productMedia, hasPrice, productDetail, productUrl, pdpPriceBox } from './card.js';
 import { richTextPlain } from './rich-text.js';
@@ -35,6 +37,7 @@ import {
   createMemberOrder,
   fetchMemberPrescriptions,
   sendMemberPrescription,
+  fetchLuckyDraw,
 } from './member.js';
 
 const STORAGE = {
@@ -71,6 +74,30 @@ const writeJson = (store, key, val) => {
 function isMember() {
   return Boolean(getMember());
 }
+
+// The member's waiting Lucky Draw reward (from the server), shown as a preview in the totals.
+// The server applies it itself when the order is saved.
+let luckyReward = null;
+let luckyRewardAsked = false;
+function ensureLuckyReward() {
+  if (luckyRewardAsked || !getCart().length) return;
+  luckyRewardAsked = true;
+  // Waits for the session check: the page isn't redrawn after it when the saved member is unchanged.
+  whenSessionReady()
+    .then((member) => (member ? fetchLuckyDraw() : null))
+    .then((res) => {
+      if (res?.ok && res.data?.reward) {
+        luckyReward = res.data.reward;
+        syncGlobalUI();
+      }
+    });
+}
+const cartReward = (totals, fulfillment = 'whatsapp') => (isMember() ? rewardPreview(luckyReward, totals, fulfillment) : null);
+const rewardRow = (r) =>
+  r
+    ? `<div class="summary-line ld-line"><span>${ic('i-gift')}Lucky Draw (${esc(r.label)})</span><strong class="num">${r.prize === 'free_delivery' ? 'No delivery charge' : `-${money(r.discount)}`}</strong></div>`
+    : '';
+const afterReward = (totals, r) => totals.total - (r?.discount || 0);
 
 /** Only allows relative paths on this site (e.g. "/checkout/", "/cart/"). */
 function safeNextUrl(fallback = '/account/') {
@@ -374,8 +401,9 @@ function renderDrawer() {
       )
       .join('')}`;
 
+  const reward = cartReward(totals);
   const footerTotals = totals.hasUnpricedItems && !totals.hasPricedItems
-    ? `<div class="summary-total"><span>Total</span><span>Price on WhatsApp</span></div>
+    ? `${rewardRow(reward)}<div class="summary-total"><span>Total</span><span>Price on WhatsApp</span></div>
     <p style="margin:0;font-size:12px;color:var(--muted);">Unpriced item(s) will be priced by Jaimini Pharmacy on WhatsApp.</p>`
     : `<div class="summary-line"><span>${totals.hasUnpricedItems ? 'Subtotal (priced)' : 'Subtotal'}</span><strong class="num">${money(totals.subtotal)}</strong></div>
     ${
@@ -383,7 +411,8 @@ function renderDrawer() {
         ? `<div class="summary-line" style="color:var(--wa);"><span>Member Discount${totals.discountRate ? ` (${pctLabel(totals.discountRate)})` : ''}</span><strong class="num">-${money(totals.discountAmount)}</strong></div>`
         : ''
     }
-    <div class="summary-total"><span>Total</span><span class="num">${totals.hasUnpricedItems ? `${money(totals.total)} + TBC` : money(totals.total)}</span></div>
+    ${rewardRow(reward)}
+    <div class="summary-total"><span>Total</span><span class="num">${totals.hasUnpricedItems ? `${money(afterReward(totals, reward))} + TBC` : money(afterReward(totals, reward))}</span></div>
     <p style="margin:0;font-size:12px;color:var(--muted);">${
       totals.hasUnpricedItems
         ? 'Unpriced item(s) will be priced by Jaimini Pharmacy on WhatsApp.'
@@ -401,6 +430,7 @@ function renderDrawer() {
 }
 
 function syncGlobalUI() {
+  ensureLuckyReward();
   const items = getCart();
   const count = items.reduce((n, i) => n + i.qty, 0);
   const member = getMember();
@@ -718,7 +748,7 @@ function renderCartPage() {
         <h2 style="margin:0 0 12px;font-size:20px;">Order Summary</h2>
         ${
           totals.hasUnpricedItems && !totals.hasPricedItems
-            ? `<div class="summary-total"><span>Total Payable</span><span>Price on WhatsApp</span></div>`
+            ? `${rewardRow(cartReward(totals))}<div class="summary-total"><span>Total Payable</span><span>Price on WhatsApp</span></div>`
             : `<div class="summary-line"><span>${totals.hasUnpricedItems ? 'Subtotal (priced items)' : `Subtotal (${items.reduce((n, i) => n + i.qty, 0)} items)`}</span><span class="num">${money(totals.subtotal)}</span></div>
         <div class="summary-line"><span>Eligible for Member Discount</span><span class="num">${money(totals.eligibleSubtotal)}</span></div>
         ${
@@ -726,7 +756,8 @@ function renderCartPage() {
             ? `<div class="summary-line" style="color:var(--wa);"><span>Member Discount${totals.discountRate ? ` (${pctLabel(totals.discountRate)})` : ''}</span><strong class="num">-${money(totals.discountAmount)}</strong></div>`
             : `<div class="summary-line" style="color:var(--muted);"><span>Member Discount</span><span>${memberActive ? 'Rs. 0 (excluded items)' : 'Guest (0%)'}</span></div>`
         }
-        <div class="summary-total"><span>Total Payable</span><span class="num">${totals.hasUnpricedItems ? `${money(totals.total)} + TBC` : money(totals.total)}</span></div>`
+        ${rewardRow(cartReward(totals))}
+        <div class="summary-total"><span>Total Payable</span><span class="num">${totals.hasUnpricedItems ? `${money(afterReward(totals, cartReward(totals)))} + TBC` : money(afterReward(totals, cartReward(totals)))}</span></div>`
         }
         <p style="font-size:13px;color:var(--muted);margin:10px 0 16px;">${
           totals.hasUnpricedItems
@@ -831,6 +862,7 @@ async function triggerDirectWhatsAppCheckout(btn) {
       : null;
 
     let finalOrderRef = refObj.orderRef;
+    let savedReward = null;
     // Save to DB strictly for signed-in members so Admin can verify and approve inside /members/[id].
     if (memberActive) {
       setBtnLoading(btn, true);
@@ -846,6 +878,8 @@ async function triggerDirectWhatsAppCheckout(btn) {
         });
         if (res.ok && res.data?.order?.orderRef) {
           finalOrderRef = res.data.order.orderRef;
+          savedReward = res.data.order.reward ?? null;
+          if (savedReward) luckyReward = null;
           writeJson(sessionStorage, STORAGE.orderRefSession, { ...refObj, orderRef: finalOrderRef });
         }
       } finally {
@@ -860,6 +894,7 @@ async function triggerDirectWhatsAppCheckout(btn) {
       totals,
       isMember: memberActive,
       rxSummary: null,
+      reward: savedReward,
     });
     openWhatsApp(whatsAppUrl(message));
   };
@@ -1141,7 +1176,8 @@ function refreshCheckoutSummary() {
   const guestItemsBox = document.getElementById('co-guest-items');
   if (!totalsBox || !preview) return;
 
-  const { memberActive, totals, orderRef, message } = getCheckoutPayload();
+  const { memberActive, totals, orderRef, message, customer } = getCheckoutPayload();
+  const reward = cartReward(totals, customer?.fulfillment);
   if (refBadge) refBadge.textContent = `Ref: #${orderRef}`;
   if (memberBanner && memberText && memberActive) {
     memberBanner.className = 'alert alert-ok';
@@ -1163,14 +1199,15 @@ function refreshCheckoutSummary() {
   totalsBox.innerHTML = `
     ${
       totals.hasUnpricedItems && !totals.hasPricedItems
-        ? `<div class="summary-total"><span>${memberActive ? 'Final Total' : 'Total'}</span><span>Price on WhatsApp</span></div>`
+        ? `${rewardRow(reward)}<div class="summary-total"><span>${memberActive ? 'Final Total' : 'Total'}</span><span>Price on WhatsApp</span></div>`
         : `<div class="summary-line"><span>${totals.hasUnpricedItems ? 'Subtotal (priced)' : 'Subtotal'}</span><span class="num">${money(totals.subtotal)}</span></div>
     ${
       memberActive && totals.discountAmount > 0
         ? `<div class="summary-line" style="color:var(--wa);"><span>Member Discount${totals.discountRate ? ` (${pctLabel(totals.discountRate)})` : ''}</span><strong class="num">-${money(totals.discountAmount)}</strong></div>`
         : ''
     }
-    <div class="summary-total"><span>${memberActive ? 'Final Total' : 'Total'}</span><span class="num">${totals.hasUnpricedItems ? `${money(totals.total)} + TBC` : money(totals.total)}</span></div>`
+    ${rewardRow(reward)}
+    <div class="summary-total"><span>${memberActive ? 'Final Total' : 'Total'}</span><span class="num">${totals.hasUnpricedItems ? `${money(afterReward(totals, reward))} + TBC` : money(afterReward(totals, reward))}</span></div>`
     }
     ${
       totals.hasUnpricedItems
@@ -1209,6 +1246,7 @@ async function handleCheckoutSubmit() {
   }
 
   let finalOrderRef = orderRef;
+  let savedReward = null;
   if (memberActive) {
     setBtnLoading(submitBtn, true);
     try {
@@ -1224,6 +1262,8 @@ async function handleCheckoutSubmit() {
       });
       if (res.ok && res.data?.order?.orderRef) {
         finalOrderRef = res.data.order.orderRef;
+        savedReward = res.data.order.reward ?? null;
+        if (savedReward) luckyReward = null;
         const fp = cartFingerprint(items, true, customer.fulfillment);
         writeJson(sessionStorage, STORAGE.orderRefSession, { orderRef: finalOrderRef, fingerprint: fp, reused: true });
       }
@@ -1239,6 +1279,7 @@ async function handleCheckoutSubmit() {
     totals,
     isMember: memberActive,
     rxSummary,
+    reward: savedReward,
   });
 
   const url = whatsAppUrl(finalMessage);
@@ -1494,6 +1535,11 @@ function renderAuthPages() {
               <p style="margin:0;font-size:13px;color:var(--muted);">Read our <a href="/privacy-policy/" style="color:var(--blue);font-weight:600;">Privacy Policy</a> for how we keep your account and prescriptions safe.</p>
               <div><a class="btn btn-primary btn-sm" href="/shop/">Shop Eligible Products</a></div>
             </div>
+            ${
+              LUCKY_DRAW
+                ? `<a class="ld-acct" href="/lucky-draw/">${ic('i-gift')}<span><strong>Lucky Draw</strong><small>Your free daily spin: win up to Rs. 100 off or Free Delivery</small></span>${ic('i-chevron-r')}</a>`
+                : ''
+            }
           </div>
         </section>
 
@@ -1669,6 +1715,7 @@ function renderAuthPages() {
             <div style="margin-top:12px;display:grid;gap:4px;font-size:14px;text-align:right;">
               ${order.hasPricedItems ? `<div>Subtotal: <strong class="num">${money(order.subtotal)}</strong></div>` : ''}
               ${order.discountAmount > 0 ? `<div style="color:var(--wa);">Member Discount: <strong class="num">-${money(order.discountAmount)}</strong></div>` : ''}
+              ${order.reward ? `<div style="color:var(--wa);">Lucky Draw (${esc(order.reward.label)}): <strong class="num">${order.reward.prize === 'free_delivery' ? 'No delivery charge' : `-${money(order.reward.discount)}`}</strong></div>` : ''}
               <div style="font-size:16px;font-weight:700;color:var(--blue);">Total: <span class="num">${formatOrderTotal(order)}</span></div>
             </div>
           `;
@@ -1921,6 +1968,7 @@ function renderCurrentPage() {
   renderAuthPages();
   bindRxWidgets();
   bindContactForm();
+  bindLuckyDraw();
   // The skeletons are replaced now.
   document.querySelectorAll('[aria-busy="true"]').forEach((el) => el.removeAttribute('aria-busy'));
 }

@@ -8,6 +8,7 @@ export const settingsInJaimini = jaimini.table("settings", {
 	id: boolean().default(true).primaryKey().notNull(),
 	memberDiscountPct: numeric("member_discount_pct", { precision: 5, scale:  2 }).default('5').notNull(),
 	memberDiscountOnRx: boolean("member_discount_on_rx").default(false).notNull(),
+	luckyDrawEnabled: boolean("lucky_draw_enabled").default(false).notNull(),
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
 }, (table) => [
 	pgPolicy("jaimini_app_access", { as: "permissive", for: "all", to: ["jaimini_app"], using: sql`true`, withCheck: sql`true`  }),
@@ -434,6 +435,9 @@ export const memberOrdersInJaimini = jaimini.table("member_orders", {
 	reviewedBy: uuid("reviewed_by"),
 	reviewedAt: timestamp("reviewed_at", { withTimezone: true, mode: 'date' }),
 	staffNote: text("staff_note"),
+	rewardPrize: text("reward_prize"),
+	rewardAmount: numeric("reward_amount", { precision: 10, scale: 2 }).default('0').notNull(),
+	rewardDiscount: numeric("reward_discount", { precision: 10, scale: 2 }).default('0').notNull(),
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
 }, (table) => [
@@ -556,4 +560,32 @@ export const memberPrescriptionFilesInJaimini = jaimini.table("member_prescripti
 	unique("member_prescription_files_prescription_id_position_key").on(table.prescriptionId, table.position),
 	pgPolicy("jaimini_app_access", { as: "permissive", for: "all", to: ["jaimini_app"], using: sql`true`, withCheck: sql`true` }),
 	check("member_prescription_files_kind_check", sql`kind = ANY (ARRAY['image'::text, 'pdf'::text])`),
+]);
+
+// Lucky Draw (0016). The database draws the prize and guards every change; the app may only
+// insert member_id and set used_at/used_order_id (grants.sql).
+export const memberSpinsInJaimini = jaimini.table("member_spins", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	memberId: uuid("member_id").notNull(),
+	prize: text().notNull(),
+	amount: numeric({ precision: 10, scale: 2 }).default('0').notNull(),
+	spunAt: timestamp("spun_at", { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+	expiresAt: timestamp("expires_at", { withTimezone: true, mode: 'date' }),
+	usedAt: timestamp("used_at", { withTimezone: true, mode: 'date' }),
+	usedOrderId: uuid("used_order_id"),
+}, (table) => [
+	index("member_spins_member_spun_idx").using("btree", table.memberId.asc().nullsLast().op("uuid_ops"), table.spunAt.desc().nullsFirst().op("timestamptz_ops")),
+	index("member_spins_spun_idx").using("btree", table.spunAt.desc().nullsFirst().op("timestamptz_ops")),
+	foreignKey({
+			columns: [table.memberId],
+			foreignColumns: [membersInJaimini.id],
+			name: "member_spins_member_id_fkey"
+		}).onDelete("cascade"),
+	foreignKey({
+			columns: [table.usedOrderId],
+			foreignColumns: [memberOrdersInJaimini.id],
+			name: "member_spins_used_order_id_fkey"
+		}).onDelete("set null"),
+	unique("member_spins_used_order_id_key").on(table.usedOrderId),
+	pgPolicy("jaimini_app_access", { as: "permissive", for: "all", to: ["jaimini_app"], using: sql`true`, withCheck: sql`true` }),
 ]);

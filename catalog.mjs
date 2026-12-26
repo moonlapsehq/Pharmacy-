@@ -80,7 +80,7 @@ async function fromDashboard(url, token) {
   // A category added in the dashboard has no artwork: show its first product photo instead.
   for (const c of CATEGORIES) if (!c.image) c.img = PRODUCTS.find((p) => p.category === c.slug && p.img)?.img ?? null;
   if (!PRODUCTS.length) throw new Error('catalog: no published products; not replacing the live site with an empty shop');
-  return { source: `dashboard (${data.generatedAt})`, CATEGORIES, PRODUCTS, POSTS: readPosts(data.posts), BANNER: readBanner(data.banner), MEMBER_PCT: pct(data.memberDiscount?.standardPct) };
+  return { source: `dashboard (${data.generatedAt})`, CATEGORIES, PRODUCTS, POSTS: readPosts(data.posts), BANNER: readBanner(data.banner), MEMBER_PCT: pct(data.memberDiscount?.standardPct), LUCKY_DRAW: data.luckyDraw === true };
 }
 
 export const slugify = (s) => String(s ?? '').normalize('NFKD').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80).replace(/-+$/, '');

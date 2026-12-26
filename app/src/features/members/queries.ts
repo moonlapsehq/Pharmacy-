@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { db, t } from '@/db';
 import { nepalToUtc } from '@/lib/format';
 import { signedDownloadUrls } from '@/lib/storage';
+import { memberSpinsForStaff } from '@/features/lucky-draw/queries';
 import { serializeMemberOrder } from './orders';
 import type { RxStatus } from './prescriptions';
 import type { MemberListQuery } from './schema';
@@ -153,6 +154,9 @@ export async function getMemberProfile(rawId: string) {
       hasUnpricedItems: o.hasUnpricedItems,
       hasRxItems: o.hasRxItems,
       staffNote: o.staffNote,
+      rewardPrize: o.rewardPrize,
+      rewardAmount: o.rewardAmount,
+      rewardDiscount: o.rewardDiscount,
       reviewedAt: o.reviewedAt,
       reviewedByName: u.name,
       createdAt: o.createdAt,
@@ -183,7 +187,7 @@ export async function getMemberProfile(rawId: string) {
     itemsByOrder.set(item.orderId, list);
   }
 
-  const prescriptions = await memberPrescriptions(member.id);
+  const [prescriptions, spins] = await Promise.all([memberPrescriptions(member.id), memberSpinsForStaff(member.id)]);
 
   return {
     member: {
@@ -198,6 +202,7 @@ export async function getMemberProfile(rawId: string) {
       reviewedByName: row.reviewedByName ?? null,
     })),
     prescriptions,
+    spins,
   };
 }
 

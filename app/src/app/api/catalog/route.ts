@@ -5,6 +5,7 @@ import { bearerOk } from '@/lib/bearer';
 import { productImageUrl } from '@/features/products/photos';
 import { bannerSlides } from '@/features/banner/queries';
 import { getDiscountRules } from '@/features/discounts/queries';
+import { luckyDrawEnabled } from '@/features/lucky-draw/queries';
 import { memberDiscountPct } from '@/features/discounts/rules';
 
 // GET /api/catalog: what the website shows, for the website's build only (Bearer CATALOG_TOKEN).
@@ -63,6 +64,8 @@ export async function GET(req: Request) {
     generatedAt: new Date().toISOString(),
     // The standard rate (for the website's wording); each product carries the rate that applies to it.
     memberDiscount: { standardPct: rules.standardPct, onRx: rules.onRx },
+    // Shows the website's Lucky Draw links; the spin API checks the live setting itself.
+    luckyDraw: await luckyDrawEnabled(),
     categories: cats.map((x) => ({
       slug: x.slug,
       name: x.name,

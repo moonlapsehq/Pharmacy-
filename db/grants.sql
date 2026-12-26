@@ -35,3 +35,12 @@ begin
     end if;
   end loop;
 end $$;
+
+-- Lucky Draw spins are money: the app may only ask for a spin (member_id; the database draws the
+-- prize) and mark a won reward used. It can't write a prize, an amount or a time, and can't
+-- delete a spin. (0016_lucky_draw.sql guards the rest.)
+revoke insert, update, delete, truncate on jaimini.member_spins from jaimini_app;
+grant insert (member_id) on jaimini.member_spins to jaimini_app;
+grant update (used_at, used_order_id) on jaimini.member_spins to jaimini_app;
+-- The draw trigger runs as the app and calls these two; they only pick and name a number.
+grant execute on function jaimini.lucky_draw_roll(), jaimini.lucky_draw_prize(integer) to jaimini_app;

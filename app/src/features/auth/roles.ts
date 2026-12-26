@@ -25,6 +25,7 @@ export const PERMISSIONS = {
   'members.orders': ['staff', 'pharmacist', 'owner'],
   'members.manage': ['pharmacist', 'owner'],
   'prescriptions.review': ['pharmacist', 'owner'],
+  'luckydraw.manage': ['owner'],
 } as const satisfies Record<string, readonly StaffRole[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

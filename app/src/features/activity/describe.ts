@@ -39,6 +39,7 @@ export function describe(r: Row): string {
     const out = [];
     if (Number(before.member_discount_pct) !== Number(after.member_discount_pct)) out.push(`Changed the standard member discount: ${pct(before.member_discount_pct)} → ${pct(after.member_discount_pct)}`);
     if (before.member_discount_on_rx !== after.member_discount_on_rx) out.push(`Prescription medicines ${after.member_discount_on_rx ? 'now get' : 'no longer get'} the member discount`);
+    if (before.lucky_draw_enabled !== undefined && before.lucky_draw_enabled !== after.lucky_draw_enabled) out.push(after.lucky_draw_enabled ? 'Turned the Lucky Draw on' : 'Paused the Lucky Draw');
     return out.join('; ') || 'Updated the settings';
   }
   const NOUN: Record<string, string> = { products: 'product', categories: 'category', subcategories: 'subcategory' };

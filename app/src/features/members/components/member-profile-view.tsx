@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils';
 import { createMemberResetLink, setMemberActive, signOutMember, updateMemberOrderStatus } from '../actions';
 import type { MemberOrderStatus } from '../orders';
 import type { MemberProfileData } from '../queries';
+import { SpinList } from '@/features/lucky-draw/components/spin-list';
 import { MemberPrescriptions } from './member-prescriptions';
 import { MemberResetLinkDialog } from './member-reset-link-dialog';
 
@@ -41,8 +42,8 @@ export function MemberProfileView({
   canOrders: boolean;
   canReviewRx: boolean;
 }) {
-  const { member, orders, prescriptions } = data;
-  const [view, setView] = useState<'orders' | 'rx'>('orders');
+  const { member, orders, prescriptions, spins } = data;
+  const [view, setView] = useState<'orders' | 'rx' | 'spins'>('orders');
   const pendingRx = prescriptions.filter((p) => p.status === 'pending').length;
   const [filter, setFilter] = useState<'all' | MemberOrderStatus>('all');
   const [notes, setNotes] = useState<Record<string, string>>({});
@@ -184,6 +185,7 @@ export function MemberProfileView({
           [
             ['orders', 'Orders', orders.length],
             ['rx', 'Prescriptions', prescriptions.length],
+            ['spins', 'Lucky Draw', spins.length],
           ] as const
         ).map(([key, label, n]) => (
           <button
@@ -210,6 +212,16 @@ export function MemberProfileView({
             <p className="text-sm text-muted-foreground">Photos and PDFs this member sent from the website. Only staff can open them, and each link expires after 30 minutes.</p>
           </div>
           <MemberPrescriptions data={data} canReview={canReviewRx} waHref={(text) => waHref(member.phoneNormalized, text)} />
+        </section>
+      )}
+
+      {view === 'spins' && (
+        <section className="grid gap-4">
+          <div>
+            <h2 className="text-lg font-semibold text-foreground">Lucky Draw</h2>
+            <p className="text-sm text-muted-foreground">Every spin and what became of its prize. A reward is taken off automatically at the member&apos;s next order and can be used once.</p>
+          </div>
+          <SpinList spins={spins} />
         </section>
       )}
 
@@ -412,6 +424,15 @@ export function MemberProfileView({
                           <dt>Member discount</dt>
                           <dd className="num font-medium">-{formatRs(order.discountAmount)}</dd>
                         </div>
+                      )}
+                      {order.reward && (
+                        <div className="flex justify-between gap-6 text-in">
+                          <dt>Lucky Draw ({order.reward.label})</dt>
+                          <dd className="num font-medium">{order.reward.prize === 'free_delivery' ? 'No delivery charge' : `-${formatRs(order.reward.discount)}`}</dd>
+                        </div>
+                      )}
+                      {order.reward && order.reward.prize !== 'free_delivery' && order.reward.discount < order.reward.amount && (
+                        <p className="text-xs font-medium text-due">Take {formatRs(order.reward.amount - order.reward.discount)} more off the confirmed price.</p>
                       )}
                       <div className="flex justify-between gap-6 border-t border-border pt-1.5 text-base font-bold text-foreground">
                         <dt>Total</dt>
