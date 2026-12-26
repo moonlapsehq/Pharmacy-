@@ -36,6 +36,7 @@ async function fromDashboard(url, token) {
     nameNe: text(c.nameNe),
     shortDesc: text(c.shortDesc),
     image: artFor(c.slug),
+    photo: httpsUrl(c.image?.small), // uploaded in the dashboard: wins over the site artwork
     subcategories: Array.isArray(c.subcategories) ? c.subcategories.map(String) : [],
   }));
   const PRODUCTS = data.products.map((p) => {

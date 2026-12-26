@@ -8,7 +8,7 @@ import { PRODUCT_IMAGE_MAX_BYTES, PRODUCT_IMAGE_SIZES, PRODUCT_IMAGE_TYPES } fro
 // private "incoming" bucket, then the server checks the real file, makes clean WebP copies for the
 // website and deletes the raw upload.
 
-type Area = 'products' | 'blog' | 'banner';
+type Area = 'products' | 'blog' | 'banner' | 'categories';
 const TOO_BIG = 'The photo is bigger than 10 MB.';
 
 /** Checks the file the browser says it will send, and returns where to send it. */

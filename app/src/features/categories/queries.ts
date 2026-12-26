@@ -16,6 +16,7 @@ const columns = {
   name: c.name,
   nameNe: c.nameNe,
   description: c.description,
+  imagePath: c.imagePath,
   isActive: c.isActive,
   sort: c.sort,
   memberDiscountPct: c.memberDiscountPct,

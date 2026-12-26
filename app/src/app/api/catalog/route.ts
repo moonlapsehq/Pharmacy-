@@ -68,6 +68,7 @@ export async function GET(req: Request) {
       name: x.name,
       nameNe: x.nameNe,
       shortDesc: x.description,
+      image: x.imagePath ? { small: productImageUrl(env.SUPABASE_URL, x.imagePath, 600), large: productImageUrl(env.SUPABASE_URL, x.imagePath, 1200) } : null,
       subcategories: subs.filter((s) => s.categoryId === x.id).map((s) => s.name),
     })),
     products: rows.map((r) => ({

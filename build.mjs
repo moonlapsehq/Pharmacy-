@@ -44,7 +44,7 @@ const esc = (s) =>
 const ic = (id) => `<svg class="ic" aria-hidden="true"><use href="#${id}"/></svg>`;
 /** Category picture: site artwork, else its first product photo, else the plain pharmacy-cross tile. */
 const catPic = (c, attrs, cls) => {
-  const src = c.image ? `/images/${c.image}.webp` : c.img;
+  const src = c.photo || (c.image ? `/images/${c.image}.webp` : c.img);
   return src ? `<img src="${esc(src)}" ${attrs}>` : productMedia({}, { cls });
 };
 // --- Blog helpers ---

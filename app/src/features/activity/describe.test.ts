@@ -59,3 +59,11 @@ test('member admin actions read as plain sentences', () => {
   assert.equal(describe(row({ action: 'member.order.completed', tableName: 'member_orders', after: { orderRef: 'JP-20261222-A1B2', name: 'Sita Gurung' } })), 'Completed order #JP-20261222-A1B2 for Sita Gurung');
   assert.equal(describe(row({ action: 'member.order.cancelled', tableName: 'member_orders', after: { orderRef: 'JP-20261222-A1B2', name: 'Sita Gurung' } })), 'Cancelled order #JP-20261222-A1B2 for Sita Gurung');
 });
+
+test('category photo: added, replaced and removed in words, never file paths', () => {
+  const cat = (image_path: string | null) => ({ name: 'Skin Care', image_path });
+  const say = (a: string | null, b: string | null) => describe(row({ tableName: 'categories', before: cat(a), after: cat(b) }));
+  assert.equal(say(null, 'categories/a/1'), 'Changed category "Skin Care": added a photo');
+  assert.equal(say('categories/a/1', 'categories/a/2'), 'Changed category "Skin Care": replaced the photo');
+  assert.equal(say('categories/a/1', null), 'Changed category "Skin Care": removed the photo');
+});

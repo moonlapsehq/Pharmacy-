@@ -5,7 +5,9 @@ import { z } from 'zod';
 import { t, withActor } from '@/db';
 import { requireStaff } from '@/features/auth/dal';
 import { FOREIGN_KEY_VIOLATION, INVALID, UNIQUE_VIOLATION, fail, firstIssue, pgError, type ActionResult } from '@/lib/action';
+import { photoFiles } from '@/features/products/photos';
 import { slugify } from '@/features/products/schema';
+import { remove } from '@/lib/storage';
 import { CategoryInput, SubcategoryName, type CategoryInput as CategoryInputType } from './schema';
 
 const c = t.categoriesInJaimini;
@@ -42,12 +44,14 @@ export async function addCategory(name: string): Promise<ActionResult<{ id: stri
 export async function deleteCategory(id: string): Promise<ActionResult> {
   const me = await requireStaff('categories.manage');
   if (!Id.safeParse(id).success) return INVALID;
+  let photo: string | null | undefined;
   try {
-    await withActor(me, (tx) => tx.delete(c).where(eq(c.id, id)));
+    [{ photo } = { photo: null }] = await withActor(me, (tx) => tx.delete(c).where(eq(c.id, id)).returning({ photo: c.imagePath }));
   } catch (e) {
     if (pgError(e).code === FOREIGN_KEY_VIOLATION) return fail('It still has products, archived ones included. Move them to another category first.');
     throw e;
   }
+  if (photo) await remove('jaimini-products', photoFiles(photo)).catch(() => {});
   refresh();
   return { ok: true };
 }

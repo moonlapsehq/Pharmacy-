@@ -8,10 +8,13 @@ import { Button } from '@/components/ui/button';
 import { requireStaff } from '@/features/auth/dal';
 import { DeleteCategoryButton } from '@/features/categories/components/delete-category-button';
 import { CategoryForm } from '@/features/categories/components/category-form';
+import { CategoryPhoto } from '@/features/categories/components/category-photo';
 import { SubcategoryList } from '@/features/categories/components/subcategory-list';
 import { getCategory } from '@/features/categories/queries';
 import { CategoryDiscountCard } from '@/features/discounts/components/category-discount-card';
 import { getDiscountRules } from '@/features/discounts/queries';
+import { productImageUrl } from '@/features/products/photos';
+import { env } from '@/lib/env';
 import { plural } from '@/lib/format';
 
 export const metadata: Metadata = { title: 'Category' };
@@ -48,7 +51,10 @@ export default async function CategoryPage({ params }: PageProps<'/categories/[i
           <CategoryForm key={`${category.name}|${category.sort}|${category.isActive}`} id={category.id} initial={category} />
           <CategoryDiscountCard key={String(category.memberDiscountPct)} categoryId={category.id} pct={category.memberDiscountPct} standardPct={rules.standardPct} />
         </div>
-        <SubcategoryList categoryId={category.id} categoryName={category.name} subcategories={category.subcategories} />
+        <div className="grid gap-6">
+          <CategoryPhoto id={category.id} name={category.name} url={category.imagePath ? productImageUrl(env.SUPABASE_URL, category.imagePath, 600) : null} />
+          <SubcategoryList categoryId={category.id} categoryName={category.name} subcategories={category.subcategories} />
+        </div>
       </div>
     </div>
   );

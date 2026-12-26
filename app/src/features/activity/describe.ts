@@ -1,5 +1,5 @@
 // Turns raw audit rows into plain sentences. Never shows secrets (token hashes etc.).
-const HIDDEN = new Set(['updated_at', 'created_at', 'token_hash', 'id', 'slug', 'category_id', 'subcategory_id', 'discount_eligible', 'member_discount_pct']);
+const HIDDEN = new Set(['updated_at', 'created_at', 'token_hash', 'id', 'slug', 'category_id', 'subcategory_id', 'discount_eligible', 'member_discount_pct', 'image_path']);
 const FIELD: Record<string, string> = { banned: 'deactivated', email_verified: 'email verified' };
 
 type Row = { action: string; tableName: string | null; before: unknown; after: unknown; subjectName: string | null };
@@ -14,6 +14,7 @@ function changes(before: Record<string, unknown> | null, after: Record<string, u
     .filter((k) => !HIDDEN.has(k) && JSON.stringify(before[k]) !== JSON.stringify(after[k]))
     .map((k) => `${FIELD[k] ?? k.replace(/_/g, ' ')}: ${String(before[k] ?? '—')} → ${String(after[k] ?? '—')}`);
   if ('member_discount_pct' in after && discount(before) !== discount(after)) out.push(`member discount: ${discount(before)} → ${discount(after)}`);
+  if ('image_path' in after && before.image_path !== after.image_path) out.push(!after.image_path ? 'removed the photo' : before.image_path ? 'replaced the photo' : 'added a photo');
   return out;
 }
 
