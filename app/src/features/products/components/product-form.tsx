@@ -68,11 +68,12 @@ export function ProductForm({ id, initial, categories, rules, readOnly }: { id?:
       <Input id={k} value={v[k]} onChange={(e) => set(k, e.target.value)} disabled={readOnly} {...props} />
     </div>
   );
-  // Description and How to use: bold, italic and lists, no visible limit (the server has a safety cap).
+  // Description and Highlights: bold, italic, lists and links, no visible limit (the server has a safety cap).
+  // Photos only in the Description, once the product exists; Highlights start as a dot list.
   const rich = (k: 'shortDesc' | 'usage', label: string, minRows: number) => (
     <div className="grid gap-2">
       <Label id={`${k}-label`}>{label}</Label>
-      <RichTextBox labelId={`${k}-label`} value={v[k]} onChange={(t) => set(k, t)} disabled={readOnly} minRows={minRows} />
+      <RichTextBox labelId={`${k}-label`} value={v[k]} onChange={(t) => set(k, t)} disabled={readOnly} minRows={minRows} photos={k === 'shortDesc' ? (id ?? null) : undefined} startWithList={k === 'usage'} />
     </div>
   );
   const area = (k: 'storage' | 'complianceNote', label: string, max: number, rows = 2) => (
@@ -154,7 +155,7 @@ export function ProductForm({ id, initial, categories, rules, readOnly }: { id?:
           </CardHeader>
           <CardContent className="grid gap-4">
             {rich('shortDesc', 'Description', 6)}
-            {rich('usage', 'How to use', 4)}
+            {rich('usage', 'Highlights', 4)}
             {area('storage', 'Storage', 500)}
             {area('complianceNote', 'Note (e.g. prescription rules)', 500)}
           </CardContent>

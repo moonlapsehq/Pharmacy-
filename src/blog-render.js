@@ -12,6 +12,9 @@ const esc = (s) =>
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const BLOG_IMG = new RegExp(`^https://[a-z0-9.-]+/storage/v1/object/public/jaimini-products/blog/${UUID}/${UUID}-(600|1200)\\.webp$`);
 const HREF = /^(https:\/\/[^\s"'<>`]+|mailto:[^\s"'<>`]+|tel:[+0-9() -]{3,30})$/;
+// A photo inside a product's Description: …/jaimini-products/<product>/desc/<photo>-1200.webp (a 600 copy sits beside it).
+const DESC_IMG = new RegExp(`^https://[a-z0-9.-]+/storage/v1/object/public/jaimini-products/${UUID}/desc/${UUID}-1200\\.webp$`);
+export const isSafeHref = (href) => typeof href === 'string' && HREF.test(href);
 const YT_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be', 'youtube-nocookie.com', 'www.youtube-nocookie.com']);
 
 function youtubeId(src) {
@@ -79,6 +82,10 @@ function node(n, depth = 0) {
     case 'hardBreak':
       return '<br>';
     case 'image': {
+      if (typeof a.src === 'string' && DESC_IMG.test(a.src)) {
+        const small = a.src.replace(/-1200\.webp$/, '-600.webp');
+        return `<figure class="desc-photo"><img src="${esc(a.src)}" srcset="${esc(small)} 600w, ${esc(a.src)} 1200w" sizes="(max-width: 720px) 100vw, 640px" alt="${esc(a.alt)}" loading="lazy" decoding="async"></figure>`;
+      }
       if (typeof a.src !== 'string' || !BLOG_IMG.test(a.src)) return '';
       const caption = a.title ? `<figcaption>${esc(a.title)}</figcaption>` : '';
       return `<figure><img src="${esc(a.src)}" alt="${esc(a.alt)}" loading="lazy" decoding="async">${caption}</figure>`;

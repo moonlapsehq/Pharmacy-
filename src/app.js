@@ -587,7 +587,7 @@ function renderShopPage() {
 }
 
 /**
- * Long text (description, how to use) shows its first lines with "Read more". The button appears
+ * Long text (description, highlights) shows its first lines with "Read more". The button appears
  * only when the text is really cut; without JavaScript the full text simply shows.
  */
 function applyReadMore(scope) {

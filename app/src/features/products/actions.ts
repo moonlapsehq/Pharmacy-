@@ -6,6 +6,7 @@ import { t, withActor } from '@/db';
 import { requireStaff } from '@/features/auth/dal';
 import { FOREIGN_KEY_VIOLATION, INVALID, UNIQUE_VIOLATION, fail, firstIssue, pgError, type ActionResult } from '@/lib/action';
 import { remove } from '@/lib/storage';
+import { descPhotoProblem, dropAllDescPhotos, dropRemovedDescPhotos } from './desc-photos';
 import { photoFiles } from './photos';
 import { ProductInput, productValues, type ProductInput as ProductInputType } from './schema';
 
@@ -21,6 +22,9 @@ export async function saveProduct(id: string | null, input: ProductInputType): P
   const parsed = ProductInput.safeParse(input);
   if (!parsed.success) return fail(firstIssue(parsed.error));
   const values = productValues(parsed.data);
+  const photoProblem = descPhotoProblem(id, values.shortDesc ?? '', values.usage ?? '');
+  if (photoProblem) return fail(photoProblem);
+  let oldDesc = '';
 
   try {
     const result = await withActor(me, async (tx): Promise<ActionResult<{ id: string }>> => {
@@ -32,10 +36,15 @@ export async function saveProduct(id: string | null, input: ProductInputType): P
         const [row] = await tx.insert(p).values(values).returning({ id: p.id });
         return { ok: true, id: row.id };
       }
+      const [before] = await tx.select({ shortDesc: p.shortDesc }).from(p).where(eq(p.id, id)).for('update');
+      oldDesc = before?.shortDesc ?? '';
       const rows = await tx.update(p).set(values).where(and(eq(p.id, id), isNull(p.archivedAt))).returning({ id: p.id });
       return rows.length ? { ok: true, id } : fail('This product is archived or no longer exists.');
     });
-    if (result.ok) revalidatePath('/products', 'layout');
+    if (result.ok) {
+      await dropRemovedDescPhotos(oldDesc, values.shortDesc ?? '');
+      revalidatePath('/products', 'layout');
+    }
     return result;
   } catch (e) {
     const { code, constraint } = pgError(e);
@@ -81,6 +90,7 @@ export async function deleteProduct(id: string): Promise<ActionResult> {
   });
   if (paths === null) return fail('Archive the product before deleting it.');
   await remove('jaimini-products', paths.flatMap(photoFiles)).catch(() => {});
+  await dropAllDescPhotos(id);
   revalidatePath('/products', 'layout');
   return { ok: true };
 }

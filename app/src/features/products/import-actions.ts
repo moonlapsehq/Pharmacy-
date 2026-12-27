@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { db, t, withActor } from '@/db';
 import { requireStaff } from '@/features/auth/dal';
 import { fail } from '@/lib/action';
+import { descPhotoProblem } from './desc-photos';
 import { ProductInput, productValues, sizesFromCell, type ProductData } from './schema';
 import { isFlag, parseFlag, readProductSheet, SheetError, type Column } from './sheet';
 
@@ -102,6 +103,12 @@ export async function importProducts(form: FormData, apply: boolean): Promise<Im
     const parsed = ProductInput.safeParse(input);
     if (!parsed.success) {
       errors.push({ line, message: parsed.error.issues.map((i) => i.message).join(' ') });
+      continue;
+    }
+    // ponytail: a photo line taken out by a file is not deleted from storage (only saves in the dashboard clean up).
+    const photoProblem = descPhotoProblem(current?.id ?? null, parsed.data.shortDesc ?? '', parsed.data.usage ?? '');
+    if (photoProblem) {
+      errors.push({ line, message: photoProblem });
       continue;
     }
     if (current?.archivedAt && parsed.data.published) {

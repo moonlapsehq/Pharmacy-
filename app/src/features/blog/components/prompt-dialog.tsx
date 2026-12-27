@@ -38,6 +38,7 @@ export function PromptDialog({
           className="grid gap-4"
           onSubmit={(e) => {
             e.preventDefault();
+            e.stopPropagation(); // a dialog opened inside another form (the product form) must not submit it too
             const f = new FormData(e.currentTarget);
             const values: PromptValues = Object.fromEntries(fields.map((x) => [x.name, x.type === 'checkbox' ? f.get(x.name) === 'on' : String(f.get(x.name) ?? '').trim()]));
             const err = onSubmit(values);

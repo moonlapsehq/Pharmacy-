@@ -1,6 +1,6 @@
 // Turns raw audit rows into plain sentences. Never shows secrets (token hashes etc.).
 const HIDDEN = new Set(['updated_at', 'created_at', 'token_hash', 'id', 'slug', 'category_id', 'subcategory_id', 'discount_eligible', 'member_discount_pct', 'image_path']);
-const FIELD: Record<string, string> = { banned: 'deactivated', email_verified: 'email verified' };
+const FIELD: Record<string, string> = { banned: 'deactivated', email_verified: 'email verified', short_desc: 'description', usage: 'highlights' };
 
 type Row = { action: string; tableName: string | null; before: unknown; after: unknown; subjectName: string | null };
 

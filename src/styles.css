@@ -871,7 +871,7 @@ dialog.modal::backdrop { background: rgb(23 32 51 / 0.55); }
 .pdp-thumb[aria-current="true"] { border-color: var(--blue); }
 .pdp-thumb:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
 @media (min-width: 900px) { .pdp-thumb { width: 76px; height: 76px; } }
-/* Long description / how to use: first lines, then "Read more" (only when the text is really cut) */
+/* Long description / highlights: first lines, then "Read more" (only when the text is really cut) */
 .pdp-desc { margin-bottom: 18px; }
 .pdp-desc-text { margin: 0; font-size: 16px; color: var(--ink); }
 /* Bold, italic and lists from the dashboard (src/rich-text.js). */
@@ -881,16 +881,24 @@ dialog.modal::backdrop { background: rgb(23 32 51 / 0.55); }
 .rich ol { list-style: decimal; margin-left: 0; padding-left: 1.6em; }
 .rich li + li { margin-top: 0.25em; }
 .rich strong { font-weight: 700; }
+.rich a { color: var(--blue); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
+.rich a:hover { color: var(--blue-d); }
+/* A photo in the description (a size chart, say): full width, never wider than its own pixels allow to stay sharp. */
+.rich .desc-photo { margin: 0.9em 0 0; }
+.rich .desc-photo img { display: block; width: 100%; max-width: 640px; height: auto; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
 /* "Read more": show the first lines (lists can't use line-clamp, so a height in lines). */
 [data-readmore].is-clamped [data-readmore-text] { max-height: calc(var(--lines, 4) * 1.6em); max-height: calc(var(--lines, 4) * 1lh); overflow: hidden; }
 .pdp-more { margin-top: 6px; padding: 4px 0; border: 0; background: none; color: var(--blue); font: inherit; font-size: 14.5px; font-weight: 700; cursor: pointer; }
 .pdp-more:hover { text-decoration: underline; }
 .pdp-more[hidden] { display: none; }
-/* How to use: its own blue-tinted panel under Add to Cart */
+/* Highlights: its own blue-tinted panel under Add to Cart; dots become ticks */
 .pdp-howto { margin: 0 0 18px; padding: 16px 18px; border: 1px solid color-mix(in srgb, var(--blue) 28%, var(--line)); border-radius: 16px; background: var(--blue-soft); }
 .pdp-howto-title { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 17px; font-weight: 700; color: var(--blue-d); }
 .pdp-howto-title .ic { color: var(--blue); }
 .pdp-howto-text { margin: 0; font-size: 15.5px; line-height: 1.6; color: var(--ink); }
+.pdp-howto-text ul { list-style: none; padding-left: 0; }
+.pdp-howto-text ul > li { position: relative; padding-left: 1.6em; }
+.pdp-howto-text ul > li::before { content: ''; position: absolute; left: 0.3em; top: 0.38em; width: 0.38em; height: 0.7em; border: solid var(--blue); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
 a.btn-add-cart { text-decoration: none; }
 
 /* ---------- Blog ---------- */

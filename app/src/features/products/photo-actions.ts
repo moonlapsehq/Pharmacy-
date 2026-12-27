@@ -7,6 +7,7 @@ import { db, t, withActor } from '@/db';
 import { requireStaff } from '@/features/auth/dal';
 import { INVALID, fail, type ActionResult } from '@/lib/action';
 import { remove } from '@/lib/storage';
+import { descPhotoPath, descPhotoUrl } from './desc-photos';
 import { startPhotoUpload, storePhoto } from './photo-store';
 import { MAX_IMAGES_PER_PRODUCT, photoFiles } from './photos';
 
@@ -66,4 +67,22 @@ export async function makeMainImage(imageId: string): Promise<ActionResult> {
   if (!productId) return fail('Photo not found.');
   revalidatePath(`/products/${productId}`, 'layout');
   return { ok: true };
+}
+
+/** A photo for inside the Description (a size chart, say). It is kept once the product is saved with it in the text. */
+export async function startDescPhotoUpload(productId: string, file: { size: number; type: string }): Promise<ActionResult<{ url: string; key: string }>> {
+  await requireStaff('products.edit');
+  if (!Id.safeParse(productId).success) return INVALID;
+  return startPhotoUpload('products', file);
+}
+
+export async function finishDescPhotoUpload(productId: string, key: string): Promise<ActionResult<{ src: string }>> {
+  await requireStaff('products.edit');
+  if (!Id.safeParse(productId).success || !Id.safeParse(key).success) return INVALID;
+  const [product] = await db.select({ archivedAt: p.archivedAt }).from(p).where(eq(p.id, productId));
+  if (!product || product.archivedAt) return fail('This product is archived or no longer exists.');
+  const path = descPhotoPath(productId, randomUUID());
+  const stored = await storePhoto('products', key, path);
+  if (!stored.ok) return stored;
+  return { ok: true, src: descPhotoUrl(path) };
 }

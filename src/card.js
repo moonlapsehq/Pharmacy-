@@ -210,8 +210,8 @@ export function productDetail(product, { memberActive = false, categoryName = ''
 
         ${
           p.usage
-            ? `<section class="pdp-howto" aria-label="How to use">
-          <h2 class="pdp-howto-title"><svg class="ic" aria-hidden="true"><use href="#i-steps"/></svg>How to use</h2>
+            ? `<section class="pdp-howto" aria-label="Highlights">
+          <h2 class="pdp-howto-title"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Highlights</h2>
           <div class="pdp-howto-body" data-readmore data-lines="6"><div class="pdp-howto-text rich" data-readmore-text>${richTextHtml(p.usage)}</div><button type="button" class="pdp-more" data-readmore-btn hidden aria-expanded="false">Read more</button></div>
         </section>`
             : ''

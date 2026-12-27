@@ -29,3 +29,23 @@ test('nothing typed becomes HTML', () => {
 test('plain words for search and Google drop the marks', () => {
   assert.equal(richTextPlain('A **big**\n- *soft*\n1. dry'), 'A big soft dry');
 });
+
+const PID = '1b2c3d4e-0000-4000-8000-000000000001';
+const SRC = `https://db.example.com/storage/v1/object/public/jaimini-products/${PID}/desc/2c3d4e5f-0000-4000-8000-000000000002-1200.webp`;
+
+test('links: own-site links stay in the tab, others open a new one; unsafe ones stay text', () => {
+  const html = richTextHtml('Read [our guide](https://jaiminipharmacy.com/blog/winter/) or [**WHO**](https://who.int/x). [bad](javascript:alert(1))');
+  assert.match(html, /<a href="https:\/\/jaiminipharmacy\.com\/blog\/winter\/">our guide<\/a>/);
+  assert.match(html, /<a href="https:\/\/who\.int\/x" target="_blank" rel="noopener nofollow"><strong>WHO<\/strong><\/a>|<strong><a href="https:\/\/who\.int\/x" target="_blank" rel="noopener nofollow">WHO<\/a><\/strong>/);
+  assert.ok(!html.includes('javascript:') || html.includes('[bad](javascript:alert(1))'));
+  assert.ok(!/href="javascript/.test(html));
+});
+
+test('photos: only our own description photos, with a small copy for phones; others dropped', () => {
+  const html = richTextHtml(`Chart:\n\n![Size chart "S–XXL"](${SRC})\n\n![x](https://evil.example/a-1200.webp)\n\n![y](${SRC.replace('/desc/', '/blog/')})`);
+  assert.equal((html.match(/<img /g) ?? []).length, 1);
+  assert.ok(html.includes(`srcset="${SRC.replace('-1200', '-600')} 600w, ${SRC} 1200w"`));
+  assert.ok(html.includes('alt="Size chart &quot;S–XXL&quot;"'));
+  assert.ok(!html.includes('evil.example'));
+  assert.equal(richTextPlain(`Chart\n\n![Size chart](${SRC})\n\nSee [the blog](https://jaiminipharmacy.com/blog/)`), 'Chart See the blog');
+});
