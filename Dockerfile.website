@@ -5,6 +5,7 @@ WORKDIR /site
 COPY package.json build.mjs catalog.mjs data.js ./
 COPY src ./src
 COPY images ./images
+COPY site-root ./site-root
 ARG CATALOG_URL
 ARG CATALOG_TOKEN
 RUN node build.mjs
