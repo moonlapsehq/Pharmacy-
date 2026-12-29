@@ -35,6 +35,8 @@ const withPct = (s) => s.replace(/(?<!\d)5%/g, PCT);
 console.log(`catalog: ${PRODUCTS.length} products, ${CATEGORIES.length} categories, ${POSTS.length} blog posts from ${CATALOG_SOURCE}`);
 
 const OUT = 'dist';
+// The pharmacy's Google Tag Manager container (sent by the owner, 2026-12-29). Loaded on every page.
+const GTM_ID = 'GTM-MBRFWWX3';
 const logoImg = (size) => `<img src="/images/logo.webp" alt="" width="${size}" height="${size}">`;
 
 const esc = (s) =>
@@ -161,6 +163,8 @@ function layout({ title, description, path, bodyClass = '', content, ogImage = `
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="/src/gtm.js"></script>
+  <script async src="https://www.googletagmanager.com/gtm.js?id=${GTM_ID}"></script>
   <title>${esc(title)}</title>
   <meta name="description" content="${esc(description)}">
   <link rel="canonical" href="${esc(canonical)}">
@@ -188,6 +192,7 @@ function layout({ title, description, path, bodyClass = '', content, ogImage = `
   <script type="module" src="/src/app.js"></script>
 </head>
 <body class="${esc(bodyClass)}">
+  <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=${GTM_ID}" height="0" width="0" style="display:none;visibility:hidden" title="Google Tag Manager"></iframe></noscript>
   ${SVG_SPRITE}
   <a class="skip" href="#main">Skip to content</a>
   <div id="jp-live-region" class="sr-only" aria-live="polite"></div>

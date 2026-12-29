@@ -176,7 +176,11 @@ export const POLICIES = {
         body: 'We protect your data using HTTPS encryption, role-based staff permissions, rate limiting against abuse, activity logging, and isolated database access policies. We never sell, rent, or trade your personal details, order history, or health information to advertisers or third-party data brokers.',
       },
       {
-        heading: '7. Your Rights, Retention & Grievance Contact',
+        heading: '7. Website Visit Statistics (Google Analytics)',
+        body: 'Our website uses Google Tag Manager and Google Analytics to count visits and see which pages and articles are read, so we can improve the site. Google may set cookies in your browser for this and receives your IP address, device and browser type, and the pages you view. Your name, contact details, orders and prescriptions are never sent to Google. You can block these cookies in your browser settings or with Google\'s opt-out add-on (tools.google.com/dlpage/gaoptout).',
+      },
+      {
+        heading: '8. Your Rights, Retention & Grievance Contact',
         body: 'You can view and update your member profile details, change your password, or log out anytime from My Account. Prescription records and member order history are retained solely for healthcare compliance, dispensing verification, and customer support. To request account deactivation, a password reset link, or deletion of your personal data, contact Grievance Officer Prakash Thapa at +977 9867887979 or jaiminipharmacy@gmail.com.',
       },
     ],
