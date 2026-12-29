@@ -233,9 +233,14 @@ test('sizes: the chosen size sets the price; a product without sizes ignores the
   assert.equal(withSize(brace, ''), null);
   assert.equal(withSize(brace, 'S'), null);
   assert.equal(withSize({ sku: 'A', price: 5 }, 'M').size, '');
-  assert.deepEqual(sizePriceRange(brace), { price: 800, from: true });
-  assert.deepEqual(sizePriceRange({ price: 300, sizes: [{ label: 'S', price: null }, { label: 'M', price: null }] }), { price: 300, from: false });
-  assert.deepEqual(sizePriceRange({ price: null, sizes: [{ label: 'S', price: null }] }), { price: null, from: false });
+  assert.deepEqual(sizePriceRange(brace), { price: 800, mrp: null, from: true });
+  assert.deepEqual(sizePriceRange({ price: 300, sizes: [{ label: 'S', price: null }, { label: 'M', price: null }] }), { price: 300, mrp: null, from: false });
+  assert.deepEqual(sizePriceRange({ price: null, sizes: [{ label: 'S', price: null }] }), { price: null, mrp: null, from: false });
+  // Special price per size: each size's own MRP shows crossed out; a size without one uses the product's.
+  const shirt = { sku: 'TS', price: 1000, mrp: 1200, sizes: [{ label: 'S', price: 950, mrp: 1000 }, { label: 'M', price: 1050, mrp: 1100 }, { label: 'L', price: 1100 }] };
+  assert.deepEqual([withSize(shirt, 'S').price, withSize(shirt, 'S').mrp], [950, 1000]);
+  assert.deepEqual([withSize(shirt, 'L').price, withSize(shirt, 'L').mrp], [1100, 1200]);
+  assert.deepEqual(sizePriceRange(shirt), { price: 950, mrp: 1000, from: true });
   assert.equal(cartKey(withSize(brace, 'XL')), 'KNEE-01|XL');
   assert.equal(cartKey({ sku: 'A' }), 'A');
   assert.equal(nameWithSize(withSize(brace, 'XL')), 'Knee Brace (Size: XL)');

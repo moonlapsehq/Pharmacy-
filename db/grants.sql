@@ -42,5 +42,6 @@ end $$;
 revoke insert, update, delete, truncate on jaimini.member_spins from jaimini_app;
 grant insert (member_id) on jaimini.member_spins to jaimini_app;
 grant update (used_at, used_order_id) on jaimini.member_spins to jaimini_app;
--- The draw trigger runs as the app and calls these two; they only pick and name a number.
-grant execute on function jaimini.lucky_draw_roll(), jaimini.lucky_draw_prize(integer) to jaimini_app;
+-- The draw trigger runs as the app and calls these; they only roll a number and look up its
+-- prize. The settings check calls lucky_draw_prizes_ok when the owner saves the prizes.
+grant execute on function jaimini.lucky_draw_roll(), jaimini.lucky_draw_pick(integer, jsonb), jaimini.lucky_draw_prizes_ok(jsonb) to jaimini_app;

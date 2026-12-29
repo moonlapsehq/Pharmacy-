@@ -1,6 +1,6 @@
 import { SITE, DISCOUNT_CONFIG } from '../data.js';
 // Written by build.mjs from the dashboard's published catalog (or the sample in data.js).
-import { CATEGORIES, PRODUCTS, MEMBER_PCT, LUCKY_DRAW } from '../catalog.js';
+import { CATEGORIES, PRODUCTS, MEMBER_PCT, LUCKY_DRAW, LUCKY_PRIZES } from '../catalog.js';
 // The standard member discount, for wording; prices use each product's own rate.
 const PCT = `${MEMBER_PCT}%`;
 import {
@@ -19,6 +19,7 @@ import {
   rewardPreview,
 } from './order.js';
 import { bindLuckyDraw } from './lucky-draw.js';
+import { prizeLine } from './lucky-wheel.js';
 import { validateRxFile, formatBytes } from './rx.js';
 import { productCard, productMedia, hasPrice, productDetail, productUrl, pdpPriceBox } from './card.js';
 import { richTextPlain } from './rich-text.js';
@@ -165,7 +166,7 @@ function removeFromCart(key) {
 }
 
 // --- Share a product: the phone's own share sheet where there is one, else our small pop-up. ---
-async function shareProduct(name, url) {
+async function shareProduct(name, url, heading = 'Share this product') {
   const text = `${name} – ${SITE.titleCaseName}`;
   if (navigator.share) {
     try {
@@ -178,6 +179,7 @@ async function shareProduct(name, url) {
   const dlg = document.getElementById('share-dialog');
   if (!dlg || typeof dlg.showModal !== 'function') return void window.open(whatsAppShareUrl(text, url), '_blank', 'noopener');
   dlg.dataset.url = url;
+  dlg.querySelector('#share-title').textContent = heading;
   dlg.querySelector('[data-share-name]').textContent = name;
   dlg.querySelector('[data-share-wa]').href = whatsAppShareUrl(text, url);
   dlg.querySelector('[data-share-fb]').href = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`;
@@ -1537,7 +1539,7 @@ function renderAuthPages() {
             </div>
             ${
               LUCKY_DRAW
-                ? `<a class="ld-acct" href="/lucky-draw/">${ic('i-gift')}<span><strong>Lucky Draw</strong><small>Your free daily spin: win up to Rs. 100 off or Free Delivery</small></span>${ic('i-chevron-r')}</a>`
+                ? `<a class="ld-acct" href="/lucky-draw/">${ic('i-gift')}<span><strong>Lucky Draw</strong><small>Your free daily spin${prizeLine(LUCKY_PRIZES) ? `: win ${prizeLine(LUCKY_PRIZES)}` : ''}</small></span>${ic('i-chevron-r')}</a>`
                 : ''
             }
           </div>
@@ -2103,7 +2105,7 @@ function initGlobalEvents() {
 
     const shareBtn = e.target.closest('[data-share-url]');
     if (shareBtn) {
-      shareProduct(shareBtn.dataset.shareTitle || document.title, new URL(shareBtn.dataset.shareUrl, location.origin).href);
+      shareProduct(shareBtn.dataset.shareTitle || document.title, new URL(shareBtn.dataset.shareUrl, location.origin).href, shareBtn.dataset.shareHeading);
       return;
     }
     const copyBtn = e.target.closest('[data-share-copy]');

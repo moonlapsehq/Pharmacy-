@@ -52,7 +52,7 @@ export function productCard(product, { memberActive = false, qty = 0 } = {}) {
   // A product with sizes shows its lowest price ("From" when sizes differ) and opens its page to pick a size.
   const sized = hasSizes(product);
   const range = sized ? sizePriceRange(product) : null;
-  const p = range ? { ...product, price: range.price } : product;
+  const p = range ? { ...product, price: range.price, mrp: range.mrp } : product;
   const rate = memberRate(p);
   const eligible = rate > 0;
   const priced = hasPrice(p);
@@ -169,7 +169,7 @@ export function productDetail(product, { memberActive = false, categoryName = ''
   const sized = hasSizes(product);
   const chosen = sized ? withSize(product, size) : null;
   const range = sized ? sizePriceRange(product) : null;
-  const p = chosen ?? (range ? { ...product, price: range.price } : product);
+  const p = chosen ?? (range ? { ...product, price: range.price, mrp: range.mrp } : product);
   const rate = memberRate(p);
   const eligible = rate > 0;
   const meta = [['SKU', p.sku], ['Pack', p.pack], ['Brand', p.brand]].filter(([, v]) => v).map(([k, v]) => `${k}: ${esc(v)}`).join(' · ');

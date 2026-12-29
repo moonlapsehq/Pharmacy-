@@ -5,22 +5,23 @@ import { DISCOUNT_CONFIG, SITE } from '../data.js';
 const productSizes = (p) => (Array.isArray(p?.sizes) ? p.sizes : []);
 export const hasSizes = (p) => productSizes(p).length > 0;
 /**
- * The product as bought in one size: that size's own price, or the product's. null when the product
- * has sizes and `label` isn't one of them. A product without sizes ignores `label`.
+ * The product as bought in one size: that size's own price and MRP, or the product's. null when the
+ * product has sizes and `label` isn't one of them. A product without sizes ignores `label`.
  */
 export function withSize(p, label = '') {
   const sizes = productSizes(p);
   if (!sizes.length) return { ...p, size: '' };
   const want = String(label ?? '').trim().toLowerCase();
   const s = want ? sizes.find((x) => x.label.toLowerCase() === want) : null;
-  return s ? { ...p, size: s.label, price: s.price ?? p.price } : null;
+  return s ? { ...p, size: s.label, price: s.price ?? p.price, mrp: s.mrp ?? p.mrp } : null;
 }
-/** Before a size is picked: the lowest price, and whether the sizes cost different amounts ("From Rs. X"). */
+/** Before a size is picked: the lowest price (with that size's MRP), and whether the sizes cost different amounts ("From Rs. X"). */
 export function sizePriceRange(p) {
-  const prices = productSizes(p).map((s) => s.price ?? p.price);
-  const known = prices.filter((x) => typeof x === 'number');
-  if (!known.length) return { price: null, from: false };
-  return { price: Math.min(...known), from: new Set(prices).size > 1 };
+  const sizes = productSizes(p).map((s) => ({ price: s.price ?? p.price, mrp: s.mrp ?? p.mrp ?? null }));
+  const known = sizes.filter((x) => typeof x.price === 'number');
+  if (!known.length) return { price: null, mrp: null, from: false };
+  const low = known.reduce((a, b) => (b.price < a.price ? b : a));
+  return { price: low.price, mrp: low.mrp, from: new Set(sizes.map((s) => s.price)).size > 1 };
 }
 /** A cart line's identity: two sizes of one product are two lines. SKUs never contain "|". */
 export const cartKey = (i) => (i.size ? `${i.sku}|${i.size}` : i.sku);

@@ -52,9 +52,13 @@ export const percent = z
     return String(Number(s));
   });
 
-/** Sizes the customer picks from (S, M, L, 100 ml ...). A size's price is optional: empty = the selling price. */
+/**
+ * Sizes the customer picks from (S, M, L, 100 ml ...). A size's price is optional: empty = the
+ * selling price. Its MRP (shown crossed out) is optional too and needs the size's own price.
+ * Sizes saved before MRPs existed have no mrp: read it as null.
+ */
 export const MAX_SIZES = 20;
-export type ProductSize = { label: string; price: number | null };
+export type ProductSize = { label: string; price: number | null; mrp?: number | null };
 const sizeList = z
   .array(
     z.object({
@@ -65,6 +69,7 @@ const sizeList = z
         .max(40, 'Keep size names under 40 characters.')
         .regex(/^[^;=]*$/, 'A size name can\'t contain ; or =.'),
       price: money,
+      mrp: money.optional(), // missing on sizes saved before MRPs
     })
   )
   .max(MAX_SIZES, `At most ${MAX_SIZES} sizes.`)
@@ -73,19 +78,25 @@ const sizeList = z
     for (const s of list) {
       if (seen.has(s.label.toLowerCase())) ctx.addIssue({ code: 'custom', message: `The size "${s.label}" is listed twice.` });
       seen.add(s.label.toLowerCase());
+      if (s.mrp != null && s.price === null) ctx.addIssue({ code: 'custom', message: `Give the size "${s.label}" its own selling price too, or clear its MRP.` });
+      else if (s.mrp != null && s.price !== null && Number(s.mrp) < Number(s.price))
+        ctx.addIssue({ code: 'custom', message: `The MRP of size "${s.label}" must be the same as or higher than its selling price.` });
     }
   });
 
-/** Excel's sizes column: "S; M; L=450" (= gives that size its own price). */
-export const sizesToCell = (list: ProductSize[]) => list.map((s) => (s.price === null ? s.label : `${s.label}=${Number(s.price)}`)).join('; ');
-export const sizesFromCell = (cell: string): { label: string; price: string | number | null }[] =>
+/** Excel's sizes column: "S; M; L=450; XL=1050/1100" (=selling price, /MRP after it). */
+export const sizesToCell = (list: ProductSize[]) =>
+  list.map((s) => (s.price === null ? s.label : `${s.label}=${Number(s.price)}${s.mrp == null ? '' : `/${Number(s.mrp)}`}`)).join('; ');
+export const sizesFromCell = (cell: string): { label: string; price: string | number | null; mrp?: string | number | null }[] =>
   cell
     .split(';')
     .map((part) => part.trim())
     .filter(Boolean)
     .map((part) => {
       const at = part.indexOf('=');
-      return at < 0 ? { label: part, price: null } : { label: part.slice(0, at), price: part.slice(at + 1) };
+      if (at < 0) return { label: part, price: null, mrp: null };
+      const [price, mrp = null] = part.slice(at + 1).split('/');
+      return { label: part.slice(0, at), price, mrp };
     });
 
 export const FLAGS = ['published', 'featured', 'bestseller', 'new_arrival', 'special_offer', 'rx_required', 'discount_eligible'] as const;
@@ -136,7 +147,7 @@ export type ProductData = z.output<typeof ProductInput>;
 export const productValues = (v: ProductData) => ({
   ...v,
   slug: productSlug(v.name, v.sku),
-  sizes: v.sizes.map((s): ProductSize => ({ label: s.label, price: s.price === null ? null : Number(s.price) })),
+  sizes: v.sizes.map((s): ProductSize => ({ label: s.label, price: s.price === null ? null : Number(s.price), mrp: s.mrp == null ? null : Number(s.mrp) })),
 });
 
 /** The product form works with strings ('' for empty); the server turns them into nulls. */
@@ -162,8 +173,8 @@ export type ProductFormValues = {
   discountEligible: boolean;
   /** '' = the standard (or category) rate. */
   memberDiscountPct: string;
-  /** price '' = the selling price. Empty list = no sizes. */
-  sizes: { label: string; price: string }[];
+  /** price '' = the selling price; mrp '' = none. Empty list = no sizes. */
+  sizes: { label: string; price: string; mrp: string }[];
 };
 
 export const EMPTY_PRODUCT: ProductFormValues = {
@@ -180,7 +191,7 @@ export function toFormValues(p: Nullable<Omit<ProductFormValues, 'subcategoryId'
     sku: s(p.sku), name: s(p.name), brand: s(p.brand), categoryId: s(p.categoryId), pack: s(p.pack), price: s(p.price), mrp: s(p.mrp),
     shortDesc: s(p.shortDesc), usage: s(p.usage), storage: s(p.storage), complianceNote: s(p.complianceNote),
     memberDiscountPct: p.memberDiscountPct === null ? '' : String(Number(p.memberDiscountPct)),
-    sizes: p.sizes.map((s) => ({ label: s.label, price: s.price === null ? '' : String(s.price) })),
+    sizes: p.sizes.map((s) => ({ label: s.label, price: s.price === null ? '' : String(s.price), mrp: s.mrp == null ? '' : String(s.mrp) })),
   };
 }
 

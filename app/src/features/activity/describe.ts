@@ -1,3 +1,5 @@
+import { PRIZES, prizeLabel } from '@/features/lucky-draw/prizes';
+
 // Turns raw audit rows into plain sentences. Never shows secrets (token hashes etc.).
 const HIDDEN = new Set(['updated_at', 'created_at', 'token_hash', 'id', 'slug', 'category_id', 'subcategory_id', 'discount_eligible', 'member_discount_pct', 'image_path']);
 const FIELD: Record<string, string> = { banned: 'deactivated', email_verified: 'email verified', short_desc: 'description', usage: 'highlights' };
@@ -40,6 +42,8 @@ export function describe(r: Row): string {
     if (Number(before.member_discount_pct) !== Number(after.member_discount_pct)) out.push(`Changed the standard member discount: ${pct(before.member_discount_pct)} → ${pct(after.member_discount_pct)}`);
     if (before.member_discount_on_rx !== after.member_discount_on_rx) out.push(`Prescription medicines ${after.member_discount_on_rx ? 'now get' : 'no longer get'} the member discount`);
     if (before.lucky_draw_enabled !== undefined && before.lucky_draw_enabled !== after.lucky_draw_enabled) out.push(after.lucky_draw_enabled ? 'Turned the Lucky Draw on' : 'Paused the Lucky Draw');
+    const prizes = prizeChanges(before.lucky_draw_prizes, after.lucky_draw_prizes);
+    if (prizes.length) out.push(`Changed the Lucky Draw prizes: ${prizes.join(', ')}`);
     return out.join('; ') || 'Updated the settings';
   }
   const NOUN: Record<string, string> = { products: 'product', categories: 'category', subcategories: 'subcategory' };
@@ -63,6 +67,22 @@ export function describe(r: Row): string {
   if (r.tableName === 'product_images') return r.action === 'INSERT' ? 'Added a product photo' : r.action === 'DELETE' ? 'Removed a product photo' : 'Reordered product photos';
   if (!r.tableName) return r.action.replace(/[._]/g, ' ');
   return `${r.action.toLowerCase()} on ${r.tableName.replace(/_/g, ' ')}`;
+}
+
+type Prizes = Record<string, { chance?: number; amount?: number }> | undefined;
+/** "Rs. 10 off → Rs. 15 off", "Try Again 40% → 35%" for each prize that changed. */
+function prizeChanges(before: unknown, after: unknown) {
+  const b = before as Prizes;
+  const a = after as Prizes;
+  if (!b || !a) return [];
+  return PRIZES.flatMap((x) => {
+    const was = b[x.key] ?? {};
+    const now = a[x.key] ?? {};
+    const out = [];
+    if (was.amount !== now.amount) out.push(`${prizeLabel(x.key, was.amount)} → ${prizeLabel(x.key, now.amount)}`);
+    if (was.chance !== now.chance) out.push(`${prizeLabel(x.key, now.amount)} ${pct(was.chance)} → ${pct(now.chance)}`);
+    return out;
+  });
 }
 
 const STEP: Record<string, string> = { review: 'Sent {p} for review', published: 'Published {p}', draft: 'Moved {p} back to draft', trash: 'Moved {p} to the trash' };

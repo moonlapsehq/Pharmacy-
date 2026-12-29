@@ -36,6 +36,13 @@ test('blog posts: status changes read as steps, edits never dump the post body',
 test('member discount changes read as sentences', () => {
   assert.equal(describe(row({ tableName: 'settings', before: { member_discount_pct: '5.00', member_discount_on_rx: false }, after: { member_discount_pct: '10.00', member_discount_on_rx: false } })), 'Changed the standard member discount: 5% → 10%');
   assert.equal(describe(row({ tableName: 'settings', before: { member_discount_pct: '10.00', member_discount_on_rx: false }, after: { member_discount_pct: '10.00', member_discount_on_rx: true } })), 'Prescription medicines now get the member discount');
+  const P = { try_again: { chance: 40 }, rs10: { chance: 25, amount: 10 }, rs20: { chance: 15, amount: 20 }, rs50: { chance: 10, amount: 50 }, rs100: { chance: 5, amount: 100 }, free_delivery: { chance: 5 } };
+  const s = { member_discount_pct: '5.00', member_discount_on_rx: false, lucky_draw_enabled: true };
+  assert.equal(
+    describe(row({ tableName: 'settings', before: { ...s, lucky_draw_prizes: P }, after: { ...s, lucky_draw_prizes: { ...P, try_again: { chance: 35 }, rs10: { chance: 30, amount: 15 } } } })),
+    'Changed the Lucky Draw prizes: Try Again 40% → 35%, Rs. 10 off → Rs. 15 off, Rs. 15 off 25% → 30%'
+  );
+  assert.equal(describe(row({ tableName: 'settings', before: { ...s, lucky_draw_prizes: P }, after: { ...s, lucky_draw_prizes: P } })), 'Updated the settings');
   assert.equal(describe(row({ tableName: 'categories', before: { name: 'Skin Care', member_discount_pct: null }, after: { name: 'Skin Care', member_discount_pct: '12.00' } })), 'Changed category "Skin Care": member discount: standard → 12%');
   assert.equal(describe(row({ tableName: 'products', before: { name: 'Gauze', discount_eligible: true, member_discount_pct: '8.00' }, after: { name: 'Gauze', discount_eligible: false, member_discount_pct: null } })), 'Changed product "Gauze": member discount: 8% → none');
 });

@@ -301,7 +301,7 @@ export function serializeMemberOrder(
     hasUnpricedItems: order.hasUnpricedItems,
     hasRxItems: order.hasRxItems,
     reward: order.rewardPrize
-      ? { prize: order.rewardPrize, label: prizeLabel(order.rewardPrize), amount: Number(order.rewardAmount ?? 0), discount: Number(order.rewardDiscount ?? 0) }
+      ? { prize: order.rewardPrize, label: prizeLabel(order.rewardPrize, order.rewardAmount), amount: Number(order.rewardAmount ?? 0), discount: Number(order.rewardDiscount ?? 0) }
       : null,
     staffNote: order.staffNote ?? '',
     reviewedAt: order.reviewedAt ? order.reviewedAt.toISOString() : null,

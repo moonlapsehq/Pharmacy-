@@ -31,7 +31,7 @@ export async function listPosts(f: PostListQuery) {
   const where = and(viewWhere(f.view), f.q ? ilike(b.title, `%${escapeLike(f.q)}%`) : undefined);
   const [rows, [{ total }]] = await Promise.all([
     db
-      .select({ id: b.id, title: b.title, status: b.status, publishAt: b.publishAt, labels: b.labels, updatedAt: b.updatedAt, author: u.name })
+      .select({ id: b.id, title: b.title, slug: b.slug, status: b.status, publishAt: b.publishAt, labels: b.labels, updatedAt: b.updatedAt, author: u.name })
       .from(b)
       .leftJoin(u, eq(u.id, b.authorId))
       .where(where)

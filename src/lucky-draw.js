@@ -1,6 +1,7 @@
 // The /lucky-draw/ page. The browser only shows what the server says: it asks for a spin with
 // nothing but the session cookie, then turns the wheel to the prize the server drew.
-import { SLICES, landingAngle } from './lucky-wheel.js';
+import { LUCKY_PRIZES } from '../catalog.js';
+import { SLOTS, landingAngle, prizeLine, readPrizes, wheelSvg } from './lucky-wheel.js';
 import { fetchLuckyDraw, getMember, spinLuckyDraw, whenSessionReady } from './member.js';
 
 const esc = (s) =>
@@ -19,6 +20,20 @@ let rotation = 0;
 let spinning = false;
 let ticker = 0;
 let message = '';
+let wheelPrizes = LUCKY_PRIZES; // what the wheel on the page shows now (built in at the last Publish)
+
+/** Redraws the wheel when the owner has changed the prizes since the page was built. */
+function syncWheel(list) {
+  const prizes = readPrizes(list);
+  const old = document.querySelector('.ld-wheel');
+  if (!prizes || !old || JSON.stringify(prizes) === JSON.stringify(wheelPrizes)) return;
+  old.outerHTML = wheelSvg(prizes);
+  wheelPrizes = prizes;
+  const win = document.querySelector('[data-ld-win]');
+  if (win) win.textContent = prizeLine(prizes) ? `Win ${prizeLine(prizes)} on your next order.` : 'Try your luck every day.';
+  rotation = 0;
+  document.querySelector('.ld-wheel')?.getBoundingClientRect(); // so the next turn animates from 0
+}
 
 const serverNow = () => Date.now() + clockOffset;
 const when = new Intl.DateTimeFormat('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kathmandu' });
@@ -76,9 +91,10 @@ function panelHtml() {
       <p>Please check back soon for your next free spin.</p>`;
   }
   if (status.canSpin) {
+    const line = prizeLine(readPrizes(status.prizes) ?? wheelPrizes);
     return `${note}<span class="ld-badge ld-badge--go">Free spin ready</span>
       <h2 id="ld-panel-title">Spin the wheel</h2>
-      <p>Tap <strong>SPIN</strong> for a chance to win up to <strong>Rs. 100 off</strong> or <strong>Free Delivery</strong> on your next order.</p>
+      <p>${line ? `Tap <strong>SPIN</strong> for a chance to win ${esc(line)} on your next order.` : 'Tap <strong>SPIN</strong> to try your luck.'}</p>
       <div class="ld-actions"><button type="button" class="btn btn-primary ld-go" data-ld-spin>Spin now</button></div>
       <p class="ld-small">One spin every 24 hours. A reward lasts 24 hours.</p>`;
   }
@@ -136,6 +152,7 @@ function tick() {
 function apply(next) {
   status = next;
   clockOffset = Date.parse(next.now) - Date.now();
+  if (!spinning) syncWheel(next.prizes);
   render();
 }
 
@@ -199,9 +216,16 @@ async function spin() {
     return;
   }
   const { spin: won, status: next } = res.data;
+  syncWheel(next.prizes);
   const wheel = document.querySelector('.ld-wheel');
-  // A little off-centre so it looks natural, but always well inside the slice (slices are 60°).
-  rotation = landingAngle(won.prize, rotation, (Math.random() * 2 - 1) * 12);
+  // A little off-centre so it looks natural, but always well inside the slice (slices are 60° or more).
+  // If the wheel can't show this prize (changed mid-spin), skip the turn: the result still shows.
+  let turn = true;
+  try {
+    rotation = landingAngle(won.prize, rotation, (Math.random() * 2 - 1) * 12, wheelPrizes);
+  } catch {
+    turn = false;
+  }
   let finished = false;
   const done = () => {
     if (finished) return;
@@ -214,8 +238,8 @@ async function spin() {
     if (winning && !reduceMotion()) confetti();
     setTimeout(() => showResult(won), reduceMotion() ? 0 : winning ? 900 : 450);
   };
-  if (!wheel || reduceMotion()) {
-    if (wheel) {
+  if (!wheel || !turn || reduceMotion()) {
+    if (wheel && turn) {
       wheel.style.transition = 'none';
       wheel.style.transform = `rotate(${rotation}deg)`;
     }
@@ -235,7 +259,7 @@ function confetti() {
   if (!ctx) return;
   const w = (canvas.width = canvas.offsetWidth * devicePixelRatio);
   const h = (canvas.height = canvas.offsetHeight * devicePixelRatio);
-  const colors = SLICES.map((s) => s.fill).filter((c) => c !== '#F0F5FC').concat('#F5B400', '#FFFFFF');
+  const colors = SLOTS.map((s) => s.fill).filter((c) => c !== '#F0F5FC').concat('#F5B400', '#FFFFFF');
   const bits = Array.from({ length: 140 }, () => ({
     x: w / 2,
     y: h * 0.42,

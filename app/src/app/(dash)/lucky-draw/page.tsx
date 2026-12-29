@@ -4,15 +4,15 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { requireStaff } from '@/features/auth/dal';
 import { LuckyDrawSwitch } from '@/features/lucky-draw/components/lucky-draw-switch';
 import { SpinList } from '@/features/lucky-draw/components/spin-list';
-import { PRIZES } from '@/features/lucky-draw/prizes';
-import { luckyDrawEnabled, luckyDrawStats } from '@/features/lucky-draw/queries';
+import { PrizesForm } from '@/features/lucky-draw/components/prizes-form';
+import { luckyDrawEnabled, luckyDrawPrizes, luckyDrawStats } from '@/features/lucky-draw/queries';
 import { formatRs, plural } from '@/lib/format';
 
 export const metadata: Metadata = { title: 'Lucky Draw' };
 
 export default async function LuckyDrawPage() {
   await requireStaff('luckydraw.manage');
-  const [enabled, { counts, recent }] = await Promise.all([luckyDrawEnabled(), luckyDrawStats()]);
+  const [enabled, prizes, { counts, recent }] = await Promise.all([luckyDrawEnabled(), luckyDrawPrizes(), luckyDrawStats()]);
   const tiles = [
     ['Spins today', counts.today],
     ['Prizes won today', counts.todayWon],
@@ -44,17 +44,12 @@ export default async function LuckyDrawPage() {
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Prizes and chances</CardTitle>
-            <CardDescription>As agreed with the pharmacy. Over many spins, this is how often each comes up.</CardDescription>
+            <CardDescription>
+              Over many spins, this is how often each prize comes up. Set a prize to 0% to take it off the wheel. Changes count from the next spin and show on the spin page at once; the wheel on the home page updates at the next Publish changes. Rewards already won keep their amount.
+            </CardDescription>
           </CardHeader>
           <CardContent>
-            <ul className="divide-y divide-border rounded-lg border border-border text-sm">
-              {PRIZES.map((p) => (
-                <li key={p.key} className="flex items-center justify-between gap-3 px-3 py-2">
-                  <span className="font-medium">{p.label}</span>
-                  <span className="num text-muted-foreground">{p.chance}%</span>
-                </li>
-              ))}
-            </ul>
+            <PrizesForm prizes={prizes} />
           </CardContent>
         </Card>
       </div>

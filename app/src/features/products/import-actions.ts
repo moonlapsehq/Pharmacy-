@@ -97,7 +97,7 @@ export async function importProducts(form: FormData, apply: boolean): Promise<Im
       discountEligible: flags.discountEligible ?? current?.discountEligible ?? true,
       // Empty = the standard (or category) rate; a missing column keeps what the product has.
       memberDiscountPct: keep('member_discount_pct', r.member_discount_pct ?? '', current?.memberDiscountPct ?? null, null),
-      // "S; M; L=450". A file without the column keeps the product's sizes.
+      // "S; M; L=450; XL=1050/1100". A file without the column keeps the product's sizes.
       sizes: keep('sizes', sizesFromCell(r.sizes ?? ''), current?.sizes ?? [], []),
     };
     const parsed = ProductInput.safeParse(input);

@@ -9,6 +9,7 @@ export const settingsInJaimini = jaimini.table("settings", {
 	memberDiscountPct: numeric("member_discount_pct", { precision: 5, scale:  2 }).default('5').notNull(),
 	memberDiscountOnRx: boolean("member_discount_on_rx").default(false).notNull(),
 	luckyDrawEnabled: boolean("lucky_draw_enabled").default(false).notNull(),
+	luckyDrawPrizes: jsonb("lucky_draw_prizes").$type<import("@/features/lucky-draw/prizes").PrizeSettings>().notNull(),
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
 }, (table) => [
 	pgPolicy("jaimini_app_access", { as: "permissive", for: "all", to: ["jaimini_app"], using: sql`true`, withCheck: sql`true`  }),
@@ -83,8 +84,8 @@ export const productsInJaimini = jaimini.table("products", {
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
 	memberDiscountPct: numeric("member_discount_pct", { precision: 5, scale:  2 }),
-	/** Sizes the customer picks from; price null = the product's selling price. [] = no sizes. */
-	sizes: jsonb().$type<{ label: string; price: number | null }[]>().default([]).notNull(),
+	/** Sizes the customer picks from; price null = the product's selling price; mrp (optional) shown crossed out. [] = no sizes. */
+	sizes: jsonb().$type<{ label: string; price: number | null; mrp?: number | null }[]>().default([]).notNull(),
 }, (table) => [
 	check("products_sizes_check", sql`jsonb_typeof(sizes) = 'array' and jsonb_array_length(sizes) <= 20`),
 	index("products_category_idx").using("btree", table.categoryId.asc().nullsLast().op("uuid_ops")),

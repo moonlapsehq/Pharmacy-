@@ -52,7 +52,7 @@ export function ProductForm({ id, initial, categories, rules, readOnly }: { id?:
     setError(null);
     if (mode === 'custom' && v.memberDiscountPct.trim() === '') return setError('Enter the member discount %, or choose Standard.');
     const discount = { discountEligible: mode !== 'none', memberDiscountPct: mode === 'custom' ? v.memberDiscountPct : '' };
-    const sizes = hasSizes ? v.sizes.map((s) => ({ label: s.label, price: s.price || null })) : [];
+    const sizes = hasSizes ? v.sizes.map((s) => ({ label: s.label, price: s.price || null, mrp: s.mrp || null })) : [];
     if (hasSizes && !sizes.length) return setError('Add at least one size, or switch Sizes off.');
     run(() => saveProduct(id ?? null, { ...v, ...discount, price: v.price || null, mrp: v.mrp || null, sizes }), {
       success: id ? 'Saved.' : 'Product added. Now add photos.',
@@ -146,7 +146,7 @@ export function ProductForm({ id, initial, categories, rules, readOnly }: { id?:
           </CardContent>
         </Card>
 
-        <ProductSizes on={hasSizes} onToggle={setHasSizes} sizes={v.sizes} onChange={(s) => set('sizes', s)} price={v.price} readOnly={readOnly} />
+        <ProductSizes on={hasSizes} onToggle={setHasSizes} sizes={v.sizes} onChange={(s) => set('sizes', s)} price={v.price} mrp={v.mrp} readOnly={readOnly} />
 
         {/* overflow-visible: the text toolbars stay on screen (sticky) while a long description scrolls. */}
         <Card className="overflow-visible">

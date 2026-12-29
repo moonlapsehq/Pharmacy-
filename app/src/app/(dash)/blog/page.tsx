@@ -9,6 +9,8 @@ import { NewPostButton } from '@/features/blog/components/new-post-button';
 import { LIVE_LABEL } from '@/features/blog/components/post-status';
 import { PostTable } from '@/features/blog/components/post-table';
 import { listPosts, postCounts } from '@/features/blog/queries';
+import { publishStatus } from '@/features/publish/queries';
+import { env } from '@/lib/env';
 import { POST_VIEWS, PostListQuery, postListHref, type PostView } from '@/features/blog/schema';
 import { fieldCls } from '@/lib/ui';
 import { cn } from '@/lib/utils';
@@ -19,7 +21,8 @@ const VIEW_LABEL: Record<PostView, string> = { all: 'All', draft: 'Drafts', revi
 export default async function BlogPage({ searchParams }: PageProps<'/blog'>) {
   await requireStaff('blog.write');
   const query = PostListQuery.parse(await searchParams);
-  const [{ rows, pages }, counts] = await Promise.all([listPosts(query), postCounts()]);
+  const [{ rows, pages }, counts, { lastAt }] = await Promise.all([listPosts(query), postCounts(), publishStatus()]);
+  const site = (env.STOREFRONT_ORIGIN ?? 'https://jaiminipharmacy.com').replace(/\/$/, '');
 
   return (
     <div className="grid gap-6">
@@ -50,7 +53,7 @@ export default async function BlogPage({ searchParams }: PageProps<'/blog'>) {
         </form>
       </div>
       {rows.length ? (
-        <PostTable rows={rows} />
+        <PostTable rows={rows} site={site} lastPublishAt={lastAt} />
       ) : (
         <EmptyState
           title={query.q ? 'No posts match your search.' : query.view === 'all' ? 'No posts yet.' : `Nothing in ${VIEW_LABEL[query.view]}.`}

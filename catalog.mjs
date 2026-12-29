@@ -4,6 +4,7 @@
 // The build stops if the dashboard can't be read or has nothing published, so Vercel
 // keeps serving the last good site instead of an empty shop.
 import { CATEGORIES as SAMPLE_CATEGORIES } from './data.js';
+import { DEFAULT_PRIZES, readPrizes } from './src/lucky-wheel.js';
 
 const httpsUrl = (v) => (typeof v === 'string' && /^https:\/\/[^\s"'<>]+$/.test(v) ? v : null);
 const text = (v) => (typeof v === 'string' && v.trim() ? v : '');
@@ -80,7 +81,7 @@ async function fromDashboard(url, token) {
   // A category added in the dashboard has no artwork: show its first product photo instead.
   for (const c of CATEGORIES) if (!c.image) c.img = PRODUCTS.find((p) => p.category === c.slug && p.img)?.img ?? null;
   if (!PRODUCTS.length) throw new Error('catalog: no published products; not replacing the live site with an empty shop');
-  return { source: `dashboard (${data.generatedAt})`, CATEGORIES, PRODUCTS, POSTS: readPosts(data.posts), BANNER: readBanner(data.banner), MEMBER_PCT: pct(data.memberDiscount?.standardPct), LUCKY_DRAW: data.luckyDraw === true };
+  return { source: `dashboard (${data.generatedAt})`, CATEGORIES, PRODUCTS, POSTS: readPosts(data.posts), BANNER: readBanner(data.banner), MEMBER_PCT: pct(data.memberDiscount?.standardPct), LUCKY_DRAW: data.luckyDraw === true, LUCKY_PRIZES: readPrizes(data.luckyDrawPrizes) ?? DEFAULT_PRIZES };
 }
 
 export const slugify = (s) => String(s ?? '').normalize('NFKD').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80).replace(/-+$/, '');
@@ -92,7 +93,7 @@ export function readSizes(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
   return list
-    .map((s) => ({ label: typeof s?.label === 'string' ? s.label.trim().slice(0, 40) : '', price: price(s?.price) }))
+    .map((s) => ({ label: typeof s?.label === 'string' ? s.label.trim().slice(0, 40) : '', price: price(s?.price), mrp: price(s?.mrp) }))
     .filter((s) => s.label && !seen.has(s.label.toLowerCase()) && seen.add(s.label.toLowerCase()))
     .slice(0, 20);
 }
