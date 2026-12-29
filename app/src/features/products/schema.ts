@@ -78,9 +78,9 @@ const sizeList = z
     for (const s of list) {
       if (seen.has(s.label.toLowerCase())) ctx.addIssue({ code: 'custom', message: `The size "${s.label}" is listed twice.` });
       seen.add(s.label.toLowerCase());
-      if (s.mrp != null && s.price === null) ctx.addIssue({ code: 'custom', message: `Give the size "${s.label}" its own selling price too, or clear its MRP.` });
+      if (s.mrp != null && s.price === null) ctx.addIssue({ code: 'custom', message: `The size "${s.label}" has a crossed-out price but no price of its own to pay.` });
       else if (s.mrp != null && s.price !== null && Number(s.mrp) < Number(s.price))
-        ctx.addIssue({ code: 'custom', message: `The MRP of size "${s.label}" must be the same as or higher than its selling price.` });
+        ctx.addIssue({ code: 'custom', message: `The special price of size "${s.label}" must be the same as or lower than its price.` });
     }
   });
 
@@ -173,8 +173,11 @@ export type ProductFormValues = {
   discountEligible: boolean;
   /** '' = the standard (or category) rate. */
   memberDiscountPct: string;
-  /** price '' = the selling price; mrp '' = none. Empty list = no sizes. */
-  sizes: { label: string; price: string; mrp: string }[];
+  /**
+   * The client's words: price = what the size normally costs ('' = the product's selling price);
+   * special = optional lower price customers pay, with price then shown crossed out. Empty list = no sizes.
+   */
+  sizes: { label: string; price: string; special: string }[];
 };
 
 export const EMPTY_PRODUCT: ProductFormValues = {
@@ -191,9 +194,18 @@ export function toFormValues(p: Nullable<Omit<ProductFormValues, 'subcategoryId'
     sku: s(p.sku), name: s(p.name), brand: s(p.brand), categoryId: s(p.categoryId), pack: s(p.pack), price: s(p.price), mrp: s(p.mrp),
     shortDesc: s(p.shortDesc), usage: s(p.usage), storage: s(p.storage), complianceNote: s(p.complianceNote),
     memberDiscountPct: p.memberDiscountPct === null ? '' : String(Number(p.memberDiscountPct)),
-    sizes: p.sizes.map((s) => ({ label: s.label, price: s.price === null ? '' : String(s.price), mrp: s.mrp == null ? '' : String(s.mrp) })),
+    sizes: p.sizes.map(sizeToForm),
   };
 }
+
+/** A stored size in the form's words: with an MRP, the MRP is the Price and the selling price the Special price. */
+export const sizeToForm = (s: ProductSize): ProductFormValues['sizes'][number] =>
+  s.mrp != null
+    ? { label: s.label, price: String(s.mrp), special: s.price === null ? '' : String(s.price) }
+    : { label: s.label, price: s.price === null ? '' : String(s.price), special: '' };
+/** And back: a Special price is what the customer pays, the Price then shows crossed out (as the size's MRP). */
+export const sizeFromForm = (s: ProductFormValues['sizes'][number]) =>
+  s.special.trim() ? { label: s.label, price: s.special, mrp: s.price.trim() || null } : { label: s.label, price: s.price.trim() || null, mrp: null };
 
 // --- The product list's filters (from the URL) ---
 

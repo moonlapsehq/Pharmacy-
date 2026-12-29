@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { EMPTY_PRODUCT, ProductInput, ProductListQuery, productListHref, productSlug, productValues, sizesFromCell, sizesToCell, toFormValues } from './schema';
+import { EMPTY_PRODUCT, ProductInput, ProductListQuery, productListHref, productSlug, productValues, sizeFromForm, sizesFromCell, sizesToCell, sizeToForm, toFormValues } from './schema';
 
 const base = { ...EMPTY_PRODUCT, sku: 'JP-001', name: 'Digital Thermometer', categoryId: '7d3f1c2e-8a4b-4c5d-9e6f-1a2b3c4d5e6f', price: null, mrp: null };
 
@@ -34,7 +34,7 @@ test('empty text fields are stored as null, and the slug comes from name + SKU',
 
 test('form values turn database nulls into empty strings', () => {
   const f = toFormValues({ ...EMPTY_PRODUCT, sku: 'A', name: 'B', categoryId: 'c', brand: null, price: null, mrp: '10', shortDesc: null, usage: null, storage: null, complianceNote: null, pack: null, sizes: [{ label: 'M', price: null }, { label: 'L', price: 450 }] });
-  assert.deepEqual(f.sizes, [{ label: 'M', price: '', mrp: '' }, { label: 'L', price: '450', mrp: '' }]);
+  assert.deepEqual(f.sizes, [{ label: 'M', price: '', special: '' }, { label: 'L', price: '450', special: '' }]);
   assert.equal(f.brand, '');
   assert.equal(f.price, '');
   assert.equal(f.mrp, '10');
@@ -107,11 +107,16 @@ test('sizes: an own MRP is optional, needs an own price and is not below it; old
   const v = productValues(ProductInput.parse({ ...base, sizes: [{ label: 'XL', price: '1,050', mrp: 'Rs 1,100' }, { label: 'S', price: '950', mrp: '' }, { label: 'L', price: null }] }));
   assert.deepEqual(v.sizes, [{ label: 'XL', price: 1050, mrp: 1100 }, { label: 'S', price: 950, mrp: null }, { label: 'L', price: null, mrp: null }]);
   const err = (sizes: unknown) => ProductInput.safeParse({ ...base, sizes }).error?.issues[0]?.message ?? '';
-  assert.match(err([{ label: 'M', price: null, mrp: '500' }]), /its own selling price too/);
-  assert.match(err([{ label: 'M', price: '500', mrp: '450' }]), /MRP of size "M"/);
+  assert.match(err([{ label: 'M', price: null, mrp: '500' }]), /no price of its own/);
+  assert.match(err([{ label: 'M', price: '500', mrp: '450' }]), /special price of size "M" must be the same as or lower/);
   assert.equal(err([{ label: 'M', price: '500', mrp: '500' }]), '');
   const f = toFormValues({ ...EMPTY_PRODUCT, sku: 'A', name: 'B', categoryId: 'c', brand: null, price: null, mrp: null, shortDesc: null, usage: null, storage: null, complianceNote: null, pack: null, sizes: [{ label: 'XL', price: 1050, mrp: 1100 }, { label: 'L', price: 450 }] });
-  assert.deepEqual(f.sizes, [{ label: 'XL', price: '1050', mrp: '1100' }, { label: 'L', price: '450', mrp: '' }]);
+  assert.deepEqual(f.sizes, [{ label: 'XL', price: '1100', special: '1050' }, { label: 'L', price: '450', special: '' }]);
+  // The form in the client's words, back to what is stored: Price only = what they pay; with a Special price, Price is crossed out.
+  assert.deepEqual(f.sizes.map(sizeFromForm), [{ label: 'XL', price: '1050', mrp: '1100' }, { label: 'L', price: '450', mrp: null }]);
+  assert.deepEqual(sizeFromForm({ label: 'S', price: '', special: '' }), { label: 'S', price: null, mrp: null });
+  assert.deepEqual(sizeFromForm({ label: 'S', price: '', special: '900' }), { label: 'S', price: '900', mrp: null });
+  assert.deepEqual(sizeToForm({ label: 'S', price: null, mrp: null }), { label: 'S', price: '', special: '' });
 });
 
 test('Excel sizes cell: selling price after =, MRP after /, old cells still read', () => {

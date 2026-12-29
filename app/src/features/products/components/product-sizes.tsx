@@ -1,5 +1,5 @@
 'use client';
-// The product form's Sizes card: a switch, then one row per size (name + optional own selling price and MRP).
+// The product form's Sizes card: a switch, then one row per size (name, optional Price and Special price).
 import { Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -11,7 +11,7 @@ type Size = ProductFormValues['sizes'][number];
 const QUICK = ['S', 'M', 'L', 'XL'];
 const ROW = 'grid grid-cols-[minmax(4.5rem,1fr)_minmax(0,6.5rem)_minmax(0,6.5rem)_2.25rem] gap-2';
 
-export function ProductSizes({ on, onToggle, sizes, onChange, price, mrp, readOnly }: { on: boolean; onToggle: (on: boolean) => void; sizes: Size[]; onChange: (s: Size[]) => void; price: string; mrp: string; readOnly?: boolean }) {
+export function ProductSizes({ on, onToggle, sizes, onChange, price, readOnly }: { on: boolean; onToggle: (on: boolean) => void; sizes: Size[]; onChange: (s: Size[]) => void; price: string; readOnly?: boolean }) {
   const edit = (i: number, patch: Partial<Size>) => onChange(sizes.map((s, j) => (j === i ? { ...s, ...patch } : s)));
   const quickLeft = QUICK.filter((q) => !sizes.some((s) => s.label.trim().toLowerCase() === q.toLowerCase()));
   const full = sizes.length >= MAX_SIZES;
@@ -28,7 +28,7 @@ export function ProductSizes({ on, onToggle, sizes, onChange, price, mrp, readOn
           checked={on}
           onChange={(c) => {
             onToggle(c);
-            if (c && !sizes.length) onChange([{ label: '', price: '', mrp: '' }]);
+            if (c && !sizes.length) onChange([{ label: '', price: '', special: '' }]);
           }}
           disabled={readOnly}
         />
@@ -37,27 +37,27 @@ export function ProductSizes({ on, onToggle, sizes, onChange, price, mrp, readOn
             <div className="grid gap-2">
               <div className={`${ROW} text-xs font-medium text-muted-foreground`}>
                 <span aria-hidden>Size name</span>
-                <span aria-hidden>Selling price (Rs)</span>
-                <span aria-hidden>MRP (Rs)</span>
+                <span aria-hidden>Price (Rs)</span>
+                <span aria-hidden>Special price (Rs)</span>
               </div>
               {sizes.map((s, i) => (
                 <div key={i} className={`${ROW} items-center`}>
                   <Input aria-label={`Size ${i + 1} name`} value={s.label} maxLength={40} placeholder="e.g. M or 100 ml" onChange={(e) => edit(i, { label: e.target.value })} disabled={readOnly} />
-                  <Input aria-label={`Size ${i + 1} selling price`} inputMode="decimal" value={s.price} placeholder={price ? price : 'Ask'} onChange={(e) => edit(i, { price: e.target.value })} disabled={readOnly} />
-                  <Input aria-label={`Size ${i + 1} MRP`} inputMode="decimal" value={s.mrp} placeholder={mrp && (!s.price.trim() || Number(mrp) >= Number(s.price)) ? mrp : 'None'} onChange={(e) => edit(i, { mrp: e.target.value })} disabled={readOnly} />
+                  <Input aria-label={`Size ${i + 1} price`} inputMode="decimal" value={s.price} placeholder={price ? price : 'Ask'} onChange={(e) => edit(i, { price: e.target.value })} disabled={readOnly} />
+                  <Input aria-label={`Size ${i + 1} special price`} inputMode="decimal" value={s.special} placeholder="None" onChange={(e) => edit(i, { special: e.target.value })} disabled={readOnly} />
                   <Button type="button" size="icon" variant="ghost" className="text-red-600" aria-label={`Remove size ${s.label || i + 1}`} onClick={() => onChange(sizes.filter((_, j) => j !== i))} disabled={readOnly}>
                     <Trash2 />
                   </Button>
                 </div>
               ))}
               <p className="text-xs text-muted-foreground">
-                Leave a size&apos;s selling price empty to use the product&apos;s{price ? ` (Rs ${price})` : ' (empty: "Ask the price on WhatsApp")'}. The MRP is optional and shows crossed out next to that
-                size&apos;s price; a size with an MRP needs its own selling price.
+                Leave a size&apos;s price empty to use the product&apos;s selling price{price ? ` (Rs ${price})` : ' (empty: "Ask the price on WhatsApp")'}. A special price is optional:
+                customers then pay the special price, and the price shows crossed out next to it.
               </p>
             </div>
             {!readOnly && (
               <div className="flex flex-wrap gap-2">
-                <Button type="button" variant="outline" size="sm" disabled={full} onClick={() => onChange([...sizes, { label: '', price: '', mrp: '' }])}>
+                <Button type="button" variant="outline" size="sm" disabled={full} onClick={() => onChange([...sizes, { label: '', price: '', special: '' }])}>
                   <Plus /> Add size
                 </Button>
                 {quickLeft.length > 0 && (
@@ -66,7 +66,7 @@ export function ProductSizes({ on, onToggle, sizes, onChange, price, mrp, readOn
                     variant="ghost"
                     size="sm"
                     disabled={sizes.length + quickLeft.length > MAX_SIZES}
-                    onClick={() => onChange([...sizes.filter((s) => s.label.trim() || s.price.trim() || s.mrp.trim()), ...quickLeft.map((label) => ({ label, price: '', mrp: '' }))])}
+                    onClick={() => onChange([...sizes.filter((s) => s.label.trim() || s.price.trim() || s.special.trim()), ...quickLeft.map((label) => ({ label, price: '', special: '' }))])}
                   >
                     <Plus /> Add {quickLeft.join(', ')}
                   </Button>
