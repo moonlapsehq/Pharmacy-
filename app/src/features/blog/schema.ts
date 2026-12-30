@@ -72,7 +72,7 @@ function specs(supabaseUrl: string): { nodes: Record<string, Spec>; marks: Recor
       italic: {},
       underline: {},
       strike: {},
-      link: { attrs: { href: (v) => typeof v === 'string' && isAllowedHref(v), target: (v) => nil(v) || v === '_blank', rel: short(100), class: nil }, required: ['href'] },
+      link: { attrs: { href: (v) => typeof v === 'string' && isAllowedHref(v), target: (v) => nil(v) || v === '_blank', rel: short(100), class: nil, title: short(200) }, required: ['href'] },
     },
   };
 }

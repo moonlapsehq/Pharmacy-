@@ -14,6 +14,7 @@ const FULL = doc(
   { type: 'heading', attrs: { level: 2, textAlign: 'center' }, content: [txt('Winter skin care')] },
   p(txt('Bold', [{ type: 'bold' }]), txt(' italic', [{ type: 'italic' }, { type: 'underline' }, { type: 'strike' }])),
   p(txt('Call us', [{ type: 'link', attrs: { href: 'tel:+9779800000000', target: null, rel: null, class: null } }])),
+  p(txt('Pasted link', [{ type: 'link', attrs: { href: 'https://jaiminipharmacy.com/blog/', target: null, rel: null, class: null, title: 'Our blog' } }])),
   p(txt('Read more', [{ type: 'link', attrs: { href: 'https://who.int', target: '_blank', rel: 'noopener noreferrer nofollow', class: null } }]), { type: 'hardBreak' }),
   { type: 'bulletList', content: [{ type: 'listItem', content: [p(txt('one'))] }] },
   { type: 'orderedList', attrs: { start: 1, type: null }, content: [{ type: 'listItem', content: [p(txt('two'))] }] },
