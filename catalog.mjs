@@ -58,6 +58,7 @@ async function fromDashboard(url, token) {
       newArrival: p.newArrival === true,
       specialOffer: p.specialOffer === true,
       rxRequired: p.rxRequired === true,
+      outOfStock: p.outOfStock === true,
       discountEligible: p.discountEligible !== false,
       memberDiscountPct: pct(p.memberDiscountPct),
       shortDesc: text(p.shortDesc),

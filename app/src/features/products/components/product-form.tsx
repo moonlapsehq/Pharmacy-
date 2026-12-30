@@ -18,6 +18,7 @@ import { EMPTY_PRODUCT, FLAG_LABEL, sizeFromForm, type ProductFormValues } from 
 
 const FLAG_FIELDS = [
   ['published', FLAG_LABEL.published, 'Customers can see and order it'],
+  ['outOfStock', FLAG_LABEL.out_of_stock, 'Still shown, but customers cannot order it'],
   ['rxRequired', FLAG_LABEL.rx_required, 'Customer must upload a prescription'],
   ['specialOffer', FLAG_LABEL.special_offer, 'Shown in the offers section'],
   ['featured', FLAG_LABEL.featured, 'Shown on the home page'],

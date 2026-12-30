@@ -73,6 +73,8 @@ export const productsInJaimini = jaimini.table("products", {
 	featured: boolean().default(false).notNull(),
 	bestseller: boolean().default(false).notNull(),
 	newArrival: boolean("new_arrival").default(false).notNull(),
+	/** Stays on the website, but customers can't order it. Set by hand: stock is not counted here. */
+	outOfStock: boolean("out_of_stock").default(false).notNull(),
 	specialOffer: boolean("special_offer").default(false).notNull(),
 	rxRequired: boolean("rx_required").default(false).notNull(),
 	discountEligible: boolean("discount_eligible").default(true).notNull(),

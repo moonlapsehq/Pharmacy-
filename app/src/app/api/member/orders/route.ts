@@ -139,6 +139,7 @@ export async function POST(req: Request) {
         discountEligible: p.discountEligible,
         memberDiscountPct: p.memberDiscountPct,
         rxRequired: p.rxRequired,
+        outOfStock: p.outOfStock,
         sizes: p.sizes,
       })
       .from(p)
@@ -150,7 +151,8 @@ export async function POST(req: Request) {
 
   const categoryPctMap = new Map(activeCategories.map((cat) => [cat.id, cat.memberDiscountPct]));
   const computed = computeServerOrderLines(mergedItems, dbProducts, categoryPctMap, rules);
-  if (!computed.ok) return jsonWithCors(req, { error: computed.error }, { status: 400, setCookie });
+  // 409 = out of stock: the website stops there instead of sending the order on WhatsApp.
+  if (!computed.ok) return jsonWithCors(req, { error: computed.error }, { status: computed.outOfStock ? 409 : 400, setCookie });
 
   // Avoid collision if a submitted orderRef already belongs to someone else or a non-pending order.
   let orderRef = input.orderRef ?? generateOrderRef();

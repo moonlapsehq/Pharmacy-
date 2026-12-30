@@ -99,7 +99,7 @@ export const sizesFromCell = (cell: string): { label: string; price: string | nu
       return { label: part.slice(0, at), price, mrp };
     });
 
-export const FLAGS = ['published', 'featured', 'bestseller', 'new_arrival', 'special_offer', 'rx_required', 'discount_eligible'] as const;
+export const FLAGS = ['published', 'featured', 'bestseller', 'new_arrival', 'special_offer', 'rx_required', 'discount_eligible', 'out_of_stock'] as const;
 export type Flag = (typeof FLAGS)[number];
 export const FLAG_LABEL: Record<Flag, string> = {
   published: 'Show on website',
@@ -109,6 +109,7 @@ export const FLAG_LABEL: Record<Flag, string> = {
   special_offer: 'On offer',
   rx_required: 'Needs prescription',
   discount_eligible: 'Member discount applies',
+  out_of_stock: 'Out of stock',
 };
 
 export const ProductInput = z
@@ -133,6 +134,7 @@ export const ProductInput = z
     specialOffer: z.boolean(),
     rxRequired: z.boolean(),
     discountEligible: z.boolean(),
+    outOfStock: z.boolean().default(false),
     memberDiscountPct: percent,
     sizes: sizeList.default([]),
   })
@@ -171,6 +173,7 @@ export type ProductFormValues = {
   specialOffer: boolean;
   rxRequired: boolean;
   discountEligible: boolean;
+  outOfStock: boolean;
   /** '' = the standard (or category) rate. */
   memberDiscountPct: string;
   /**
@@ -183,7 +186,7 @@ export type ProductFormValues = {
 export const EMPTY_PRODUCT: ProductFormValues = {
   sku: '', name: '', brand: '', categoryId: '', subcategoryId: null, pack: '', price: '', mrp: '',
   shortDesc: '', usage: '', storage: '', complianceNote: '',
-  published: false, featured: false, bestseller: false, newArrival: false, specialOffer: false, rxRequired: false, discountEligible: true, memberDiscountPct: '', sizes: [],
+  published: false, featured: false, bestseller: false, newArrival: false, specialOffer: false, rxRequired: false, discountEligible: true, outOfStock: false, memberDiscountPct: '', sizes: [],
 };
 
 type Nullable<T> = { [K in keyof T]: T[K] extends string ? string | null : T[K] };
@@ -220,6 +223,7 @@ export const PRODUCT_STATUSES = [
 export type ProductStatus = (typeof PRODUCT_STATUSES)[number]['value'];
 
 export const PRODUCT_MARKS = [
+  { value: 'out-of-stock', label: 'Out of stock' },
   { value: 'featured', label: 'Featured' },
   { value: 'offer', label: 'On offer' },
   { value: 'bestseller', label: 'Best seller' },

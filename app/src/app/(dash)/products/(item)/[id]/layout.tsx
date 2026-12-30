@@ -19,7 +19,7 @@ export default async function ProductLayout({ params, children }: LayoutProps<'/
         <PageHeader
           title={product.name}
           back={{ href: '/products', label: 'Products' }}
-          badges={<ProductStatus archived={archived} published={product.published} rx={product.rxRequired} offer={product.specialOffer} />}
+          badges={<ProductStatus archived={archived} published={product.published} outOfStock={product.outOfStock} rx={product.rxRequired} offer={product.specialOffer} />}
           description={
             <span className="num">
               SKU {product.sku}

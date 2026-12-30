@@ -22,6 +22,7 @@ const sc = t.subcategoriesInJaimini;
 const SEARCH_TEXT = sql`(${p.name} || ' ' || ${p.sku} || ' ' || coalesce(${p.brand}, ''))`;
 
 const MARK: Record<NonNullable<ProductListQuery['flag']>, SQL> = {
+  'out-of-stock': eq(p.outOfStock, true),
   featured: eq(p.featured, true),
   offer: eq(p.specialOffer, true),
   bestseller: eq(p.bestseller, true),
@@ -65,6 +66,7 @@ export async function listProducts(f: ProductListQuery) {
         mrp: p.mrp,
         published: p.published,
         archivedAt: p.archivedAt,
+        outOfStock: p.outOfStock,
         rxRequired: p.rxRequired,
         specialOffer: p.specialOffer,
         featured: p.featured,

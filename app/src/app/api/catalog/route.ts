@@ -91,6 +91,7 @@ export async function GET(req: Request) {
       newArrival: r.newArrival,
       specialOffer: r.specialOffer,
       rxRequired: r.rxRequired,
+      outOfStock: r.outOfStock,
       discountEligible: r.discountEligible,
       memberDiscountPct: memberDiscountPct(r, catPct.get(r.categoryId) ?? null, rules),
       shortDesc: r.shortDesc,

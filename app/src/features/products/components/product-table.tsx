@@ -25,6 +25,7 @@ export type ProductRow = {
   mrp: string | null;
   published: boolean;
   archived: boolean;
+  outOfStock: boolean;
   rx: boolean;
   offer: boolean;
   photo: string | null;
@@ -124,7 +125,7 @@ export function ProductTable({ rows, archivedView }: { rows: ProductRow[]; archi
                   <p className="text-xs text-muted-foreground">{r.rx && !r.discount && (r.discountFrom === 'standard' || r.discountFrom === 'category') ? 'prescription' : DISCOUNT_FROM[r.discountFrom]}</p>
                 </TableCell>
                 <TableCell>
-                  <ProductStatus archived={r.archived} published={r.published} rx={r.rx} offer={r.offer} featured={r.featured} />
+                  <ProductStatus archived={r.archived} published={r.published} outOfStock={r.outOfStock} rx={r.rx} offer={r.offer} featured={r.featured} />
                 </TableCell>
               </TableRow>
             ))}

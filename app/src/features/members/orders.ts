@@ -27,6 +27,7 @@ export type OrderProductRow = {
   discountEligible: boolean;
   memberDiscountPct: string | number | null;
   rxRequired: boolean;
+  outOfStock?: boolean;
   /** Sizes the customer picks from; price null = the product's price. */
   sizes?: { label: string; price: number | null }[];
 };
@@ -95,7 +96,7 @@ export function computeServerOrderLines(
   dbProducts: OrderProductRow[],
   categoryPctMap: Map<string, string | number | null>,
   rules: DiscountRules
-): { ok: true; data: ComputedOrderTotals } | { ok: false; error: string } {
+): { ok: true; data: ComputedOrderTotals } | { ok: false; error: string; outOfStock?: true } {
   const merged = mergeRequestedItems(requested);
   if (!merged.length) return { ok: false, error: 'Your cart is empty.' };
 
@@ -112,6 +113,8 @@ export function computeServerOrderLines(
     if (!prod) {
       return { ok: false, error: `Product "${req.sku}" is no longer available.` };
     }
+    // Checked here too: the website only learns about it at the next Publish changes.
+    if (prod.outOfStock) return { ok: false, outOfStock: true, error: `"${prod.name}" is out of stock right now. Remove it from your cart to order the rest.` };
     // A product with sizes needs one of its sizes; that size's own price wins over the product's.
     const sizes = prod.sizes ?? [];
     const size = sizes.length ? sizes.find((s) => s.label.toLowerCase() === req.size.toLowerCase()) : null;

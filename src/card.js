@@ -8,6 +8,8 @@ export const hasPrice = (p) => typeof p.price === 'number';
 export const productUrl = (p) => (p.slug ? `/product/${p.slug}/` : `/product/?sku=${encodeURIComponent(p.sku)}`);
 export const askPriceUrl = (p) => whatsAppUrl(`Namaste! What is the price of ${p.name}${p.pack ? ` (${p.pack})` : ''}? Code: ${p.sku}`);
 
+const askStockUrl = (p) => whatsAppUrl(`Namaste! ${p.name}${p.pack ? ` (${p.pack})` : ''} is out of stock on your website. When will it be back? Code: ${p.sku}`);
+
 /**
  * All of a product's photos: a swipeable strip (native scroll snapping) with thumbnails to jump to
  * each one. app.js keeps the thumbnails and the "2 / 4" counter in step with the strip.
@@ -61,7 +63,8 @@ export function productCard(product, { memberActive = false, qty = 0 } = {}) {
   const name = esc(p.name);
 
   let badge = '';
-  if (p.rxRequired) badge = '<span class="badge badge-rx prod-tag">Rx</span>';
+  if (p.outOfStock) badge = '<span class="badge badge-out prod-tag">Out of stock</span>';
+  else if (p.rxRequired) badge = '<span class="badge badge-rx prod-tag">Rx</span>';
   else if (priced && p.mrp && p.mrp > p.price) badge = `<span class="badge badge-offer prod-tag">${Math.round((1 - p.price / p.mrp) * 100)}% off</span>`;
   else if (!eligible) badge = '<span class="badge badge-excluded prod-tag">Regulated</span>';
 
@@ -77,7 +80,9 @@ export function productCard(product, { memberActive = false, qty = 0 } = {}) {
     ? `<p class="prod-member">Member ${pctLabel(rate)} applied</p>`
     : `<p class="prod-member">Members <b class="num">${money(memberPrice)}</b></p>`;
 
-  const action = sized
+  const action = p.outOfStock
+    ? ''
+    : sized
     ? `<a class="btn-add-cart" href="${href}" aria-label="Choose a size of ${name}">Choose size</a>`
     : qty > 0
     ? `<div class="card-stepper" role="group" aria-label="Quantity in cart for ${name}">
@@ -87,13 +92,13 @@ export function productCard(product, { memberActive = false, qty = 0 } = {}) {
       </div>`
     : `<button type="button" class="btn-add-cart" data-add-sku="${esc(p.sku)}" aria-label="Add ${name} to cart"><span aria-hidden="true">+</span>Add</button>`;
 
-  return `<article class="prod-card" data-sku="${esc(p.sku)}">
+  return `<article class="prod-card${p.outOfStock ? ' prod-card--out' : ''}" data-sku="${esc(p.sku)}">
     <div class="prod-media">
       <a class="prod-img-wrap" href="${href}" tabindex="-1" aria-hidden="true">
         ${productMedia(p)}
       </a>
       ${badge}
-      <div class="card-action">${action}</div>
+      ${action && `<div class="card-action">${action}</div>`}
     </div>
     <div class="prod-body">
       <p class="prod-brand">${esc(p.brand)}</p>
@@ -133,7 +138,7 @@ export function pdpPriceBox(p, { memberActive = false, from = false } = {}) {
           </p>
         </div>` : `<div class="summary-box" style="margin-bottom:18px;">
           <p style="margin:0;font-size:20px;font-weight:700;">Price confirmed on WhatsApp</p>
-          <p style="margin:6px 0 0;font-size:13.5px;color:var(--muted);">Add to cart and checkout — Jaimini Pharmacy will reply with today's price on WhatsApp${
+          <p style="margin:6px 0 0;font-size:13.5px;color:var(--muted);">${p.outOfStock ? 'Ask us on WhatsApp for the price' : "Add to cart and checkout — Jaimini Pharmacy will reply with today's price on WhatsApp"}${
             eligible
               ? memberActive
                 ? `, with your ${pctLabel(rate)} member discount applied.`
@@ -166,9 +171,10 @@ function sizePicker(p, picked) {
 /** `blogHtml`: the build's "Read on our blog" links for this product, shown under Add to Cart. */
 /** `size`: the size picked so far ('' = none yet). */
 export function productDetail(product, { memberActive = false, categoryName = '', blogHtml = '', size = '' } = {}) {
-  const sized = hasSizes(product);
+  const out = product.outOfStock === true;
+  const sized = hasSizes(product) && !out; // nothing to pick when it can't be ordered
   const chosen = sized ? withSize(product, size) : null;
-  const range = sized ? sizePriceRange(product) : null;
+  const range = hasSizes(product) ? sizePriceRange(product) : null;
   const p = chosen ?? (range ? { ...product, price: range.price, mrp: range.mrp } : product);
   const rate = memberRate(p);
   const eligible = rate > 0;
@@ -184,6 +190,7 @@ export function productDetail(product, { memberActive = false, categoryName = ''
       </div>
       <div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+          ${out ? '<span class="badge badge-out">Out of stock</span>' : ''}
           <span class="badge ${p.rxRequired ? 'badge-rx' : 'badge-otc'}">${p.rxRequired ? 'Prescription Required (DDA)' : 'Over-the-Counter Care'}</span>
           ${p.isRealOffer ? '<span class="badge badge-offer">Verified Jaimini Offer</span>' : ''}
           ${!eligible ? '<span class="badge badge-excluded">Excluded from Auto Discount</span>' : `<span class="badge badge-offer">${pctLabel(rate)} Member Eligible</span>`}
@@ -197,13 +204,14 @@ export function productDetail(product, { memberActive = false, categoryName = ''
         ${sized ? sizePicker(product, chosen?.size ?? '') : ''}
 
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:20px;" data-sku="${esc(p.sku)}" data-size="${esc(chosen?.size ?? '')}">
-          <div class="qty-step">
+          ${out ? `<p class="pdp-out">Out of stock right now. Message us to ask when it is back.</p>
+          <a class="btn btn-wa" href="${esc(askStockUrl(p))}" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-wa"/></svg><span>Ask on WhatsApp</span></a>` : `<div class="qty-step">
             <button type="button" data-card-step="-1" aria-label="Decrease quantity">−</button>
             <span data-card-qty>1</span>
             <button type="button" data-card-step="1" aria-label="Increase quantity">+</button>
           </div>
-          <button type="button" class="btn btn-primary" data-add-sku="${esc(p.sku)}" data-open-drawer${sized && !chosen ? ' disabled aria-describedby="pdp-size-need"' : ''}>Add to Cart</button>
-          ${p.rxRequired ? '<a class="btn btn-line" href="/prescription/">Upload Prescription</a>' : ''}
+          <button type="button" class="btn btn-primary" data-add-sku="${esc(p.sku)}" data-open-drawer${sized && !chosen ? ' disabled aria-describedby="pdp-size-need"' : ''}>Add to Cart</button>`}
+          ${p.rxRequired && !out ? '<a class="btn btn-line" href="/prescription/">Upload Prescription</a>' : ''}
           <button type="button" class="btn btn-line btn-share" data-share-url="${esc(productUrl(p))}" data-share-title="${esc(p.name)}"><svg class="ic" aria-hidden="true"><use href="#i-share"/></svg><span class="btn-share-label">Share</span></button>
           ${sized ? `<p class="size-need" id="pdp-size-need" data-size-need${chosen ? ' hidden' : ''}>Choose a size first.</p>` : ''}
         </div>

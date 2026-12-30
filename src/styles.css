@@ -137,6 +137,7 @@ p, figure { margin: 0; }
 .badge-rx { background: var(--amber-soft); color: var(--amber); }
 .badge-offer { background: var(--blue); color: #fff; }
 .badge-excluded { background: #EEF1F5; color: #475569; }
+.badge-out { background: #334155; color: #fff; }
 
 /* Search */
 .search-wrap { position: relative; width: 100%; max-width: 680px; }
@@ -538,6 +539,9 @@ dialog.modal.share-modal { width: min(400px, calc(100vw - 24px)); padding: 20px;
 .size-opt input:focus-visible + span { outline: 2px solid var(--blue); outline-offset: 2px; }
 .size-need { flex-basis: 100%; margin: 0; font-size: 13.5px; font-weight: 600; color: var(--muted); }
 .size-need[hidden] { display: none; }
+/* Out of stock: the photo fades; on the product page a WhatsApp button replaces Add to Cart. */
+.prod-card--out .prod-img-wrap { opacity: 0.55; }
+.pdp-out { flex-basis: 100%; margin: 0; font-weight: 600; }
 .size-tag { display: inline-block; padding: 1px 7px; border-radius: 6px; background: var(--blue-soft); color: var(--blue-d); font-size: 12px; font-weight: 700; }
 .prod-from { font-size: 13px; font-weight: 600; color: var(--muted); }
 .qty-step { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface); }

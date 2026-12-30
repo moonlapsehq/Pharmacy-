@@ -131,7 +131,8 @@ function getCart() {
     .map((entry) => {
       const prod = PRODUCTS.find((p) => p.sku === entry.sku);
       // A size removed from the product since (or a sized product saved without one) drops out quietly.
-      const item = prod && withSize(prod, entry.size);
+      // So does a product marked out of stock: it can't be ordered.
+      const item = prod && !prod.outOfStock && withSize(prod, entry.size);
       return item ? { ...item, qty: Math.max(1, Math.floor(Number(entry.qty) || 1)) } : null;
     })
     .filter(Boolean);
@@ -144,7 +145,7 @@ function saveCart(items) {
 /** `size`: required for a product with sizes (one cart line per size). Returns false when nothing was added. */
 function addToCart(sku, qty = 1, size = '') {
   const prod = PRODUCTS.find((p) => p.sku === sku);
-  const item = prod && withSize(prod, size);
+  const item = prod && !prod.outOfStock && withSize(prod, size);
   if (!item) return false;
   const items = getCart();
   const existing = items.find((i) => cartKey(i) === cartKey(item));
@@ -844,6 +845,17 @@ const formatOrderTotal = (o) =>
     ? `${money(o.total)} + TBC`
     : money(o.total);
 
+/**
+ * The server refused the order because something in it is out of stock (this page may be older than
+ * that): says so above the button. Any other failure still goes to WhatsApp, as before.
+ */
+function stoppedByStock(res, btn) {
+  btn?.parentElement?.querySelector('[data-stock-err]')?.remove();
+  if (res.ok || res.status !== 409) return false;
+  btn?.insertAdjacentHTML('beforebegin', `<p class="alert alert-err" role="alert" style="margin:0;" data-stock-err>${esc(res.error)}</p>`);
+  return true;
+}
+
 async function triggerDirectWhatsAppCheckout(btn) {
   const items = getCart();
   if (!items.length) {
@@ -878,6 +890,7 @@ async function triggerDirectWhatsAppCheckout(btn) {
           email: member.email,
           phone: member.phone,
         });
+        if (stoppedByStock(res, btn)) return;
         if (res.ok && res.data?.order?.orderRef) {
           finalOrderRef = res.data.order.orderRef;
           savedReward = res.data.order.reward ?? null;
@@ -1262,6 +1275,7 @@ async function handleCheckoutSubmit() {
         email: customer.email || undefined,
         phone: customer.mobile,
       });
+      if (stoppedByStock(res, submitBtn)) return;
       if (res.ok && res.data?.order?.orderRef) {
         finalOrderRef = res.data.order.orderRef;
         savedReward = res.data.order.reward ?? null;

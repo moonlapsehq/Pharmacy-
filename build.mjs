@@ -402,7 +402,7 @@ function layout({ title, description, path, bodyClass = '', content, ogImage = `
 // next to the one offer they have posted themselves (the nebulizer, Facebook reel of 9 Dec).
 // With the dashboard catalog: the first product marked "On offer" that has a price below MRP and a photo.
 // No such product = no offer slide (never an invented offer).
-const isOffer = (p) => p.specialOffer && hasPrice(p) && p.mrp > p.price && p.img;
+const isOffer = (p) => p.specialOffer && !p.outOfStock && hasPrice(p) && p.mrp > p.price && p.img;
 const OFFER = PRODUCTS.find(isOffer) || null;
 const OFFER_TITLE = OFFER?.name;
 const OFFER_POINTS = [OFFER?.pack, 'Order here, we confirm on WhatsApp'].filter(Boolean);
@@ -1314,11 +1314,13 @@ function offersLd(p, url) {
   const prices = p.sizes?.length ? p.sizes.map((s) => s.price ?? p.price).filter((x) => typeof x === 'number') : hasPrice(p) ? [p.price] : [];
   if (!prices.length) return {};
   const seller = { '@type': 'Pharmacy', name: SITE.titleCaseName };
+  // Only "out of stock" is stated: the pharmacy confirms everything else on each order.
+  const stock = p.outOfStock ? { availability: 'https://schema.org/OutOfStock' } : {};
   const low = Math.min(...prices);
   const high = Math.max(...prices);
   return low === high
-    ? { offers: { '@type': 'Offer', price: String(low), priceCurrency: 'NPR', url, seller } }
-    : { offers: { '@type': 'AggregateOffer', lowPrice: String(low), highPrice: String(high), offerCount: prices.length, priceCurrency: 'NPR', url, seller } };
+    ? { offers: { '@type': 'Offer', price: String(low), priceCurrency: 'NPR', url, seller, ...stock } }
+    : { offers: { '@type': 'AggregateOffer', lowPrice: String(low), highPrice: String(high), offerCount: prices.length, priceCurrency: 'NPR', url, seller, ...stock } };
 }
 
 function renderPolicyPage(policy, path) {

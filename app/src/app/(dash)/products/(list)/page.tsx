@@ -63,6 +63,7 @@ export default async function ProductsPage({ searchParams }: PageProps<'/product
           mrp: r.mrp,
           published: r.published,
           archived: !!r.archivedAt,
+          outOfStock: r.outOfStock,
           rx: r.rxRequired,
           offer: r.specialOffer,
           photo: r.photo ? productImageUrl(env.SUPABASE_URL, r.photo, 600) : null,

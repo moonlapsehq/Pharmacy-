@@ -102,3 +102,11 @@ test('canTransitionOrderStatus allows only valid lifecycle steps', () => {
   assert.equal(canTransitionOrderStatus('completed', 'cancelled'), false);
   assert.equal(canTransitionOrderStatus('cancelled', 'approved'), false);
 });
+
+test('a product marked out of stock cannot be ordered, alone or with others', () => {
+  const rows = [PRODUCTS[0], { ...PRODUCTS[1], outOfStock: true }];
+  const mixed = computeServerOrderLines([{ sku: 'NEB-01', qty: 1 }, { sku: 'CREAM-01', qty: 1 }], rows, CATS, RULES);
+  assert.equal(!mixed.ok && mixed.outOfStock, true); // the route answers 409 for this
+  assert.match(mixed.ok ? '' : mixed.error, /"Sunscreen" is out of stock/);
+  assert.equal(computeServerOrderLines([{ sku: 'NEB-01', qty: 1 }], rows, CATS, RULES).ok, true);
+});

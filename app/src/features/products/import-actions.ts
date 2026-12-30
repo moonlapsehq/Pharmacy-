@@ -13,7 +13,7 @@ export type ImportResult =
   | { ok: false; error: string }
   | { ok: true; applied: boolean; creates: number; updates: number; errors: RowError[]; ignoredColumns: string[] };
 
-const FLAG_KEY = { published: 'published', featured: 'featured', bestseller: 'bestseller', new_arrival: 'newArrival', special_offer: 'specialOffer', rx_required: 'rxRequired', discount_eligible: 'discountEligible' } as const;
+const FLAG_KEY = { published: 'published', featured: 'featured', bestseller: 'bestseller', new_arrival: 'newArrival', special_offer: 'specialOffer', rx_required: 'rxRequired', discount_eligible: 'discountEligible', out_of_stock: 'outOfStock' } as const;
 const TEXT_KEY = { brand: 'brand', pack: 'pack', short_desc: 'shortDesc', usage: 'usage', storage: 'storage', compliance_note: 'complianceNote' } as const;
 
 /** apply = false: only check and report. apply = true: check again, then save everything in one transaction. */
@@ -95,6 +95,7 @@ export async function importProducts(form: FormData, apply: boolean): Promise<Im
       specialOffer: flags.specialOffer ?? current?.specialOffer ?? false,
       rxRequired: flags.rxRequired ?? current?.rxRequired ?? false,
       discountEligible: flags.discountEligible ?? current?.discountEligible ?? true,
+      outOfStock: flags.outOfStock ?? current?.outOfStock ?? false,
       // Empty = the standard (or category) rate; a missing column keeps what the product has.
       memberDiscountPct: keep('member_discount_pct', r.member_discount_pct ?? '', current?.memberDiscountPct ?? null, null),
       // "S; M; L=450; XL=1050/1100". A file without the column keeps the product's sizes.
@@ -136,7 +137,7 @@ export async function importProducts(form: FormData, apply: boolean): Promise<Im
             slug: ex('slug'), name: ex('name'), brand: ex('brand'), categoryId: ex('category_id'), subcategoryId: ex('subcategory_id'), pack: ex('pack'),
             price: ex('price'), mrp: ex('mrp'), shortDesc: ex('short_desc'), usage: ex('usage'), storage: ex('storage'), complianceNote: ex('compliance_note'),
             published: ex('published'), featured: ex('featured'), bestseller: ex('bestseller'), newArrival: ex('new_arrival'),
-            specialOffer: ex('special_offer'), rxRequired: ex('rx_required'), discountEligible: ex('discount_eligible'),
+            specialOffer: ex('special_offer'), rxRequired: ex('rx_required'), discountEligible: ex('discount_eligible'), outOfStock: ex('out_of_stock'),
             memberDiscountPct: ex('member_discount_pct'), sizes: ex('sizes'),
           },
         });
