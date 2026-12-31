@@ -2,7 +2,7 @@ import { PRIZES, prizeLabel } from '@/features/lucky-draw/prizes';
 
 // Turns raw audit rows into plain sentences. Never shows secrets (token hashes etc.).
 const HIDDEN = new Set(['updated_at', 'created_at', 'token_hash', 'id', 'slug', 'category_id', 'subcategory_id', 'discount_eligible', 'member_discount_pct', 'image_path']);
-const FIELD: Record<string, string> = { banned: 'deactivated', email_verified: 'email verified', short_desc: 'description', usage: 'highlights' };
+const FIELD: Record<string, string> = { banned: 'deactivated', email_verified: 'email verified', short_desc: 'description', usage: 'highlights', is_public: 'shown on the website', first_order_only: 'first-time customers only' };
 
 type Row = { action: string; tableName: string | null; before: unknown; after: unknown; subjectName: string | null };
 
@@ -46,7 +46,7 @@ export function describe(r: Row): string {
     if (prizes.length) out.push(`Changed the Lucky Draw prizes: ${prizes.join(', ')}`);
     return out.join('; ') || 'Updated the settings';
   }
-  const NOUN: Record<string, string> = { products: 'product', categories: 'category', subcategories: 'subcategory' };
+  const NOUN: Record<string, string> = { products: 'product', categories: 'category', subcategories: 'subcategory', coupons: 'coupon' };
   if (r.tableName && NOUN[r.tableName]) {
     const row = after ?? before;
     const label = `${NOUN[r.tableName]} "${String(row?.name ?? '')}"`;

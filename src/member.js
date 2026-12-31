@@ -85,7 +85,7 @@ async function request(path, { method = 'GET', body } = {}) {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      return { ok: false, status: res.status, error: data?.error || 'Could not complete request. Please try again.' };
+      return { ok: false, status: res.status, data, error: data?.error || 'Could not complete request. Please try again.' };
     }
     return { ok: true, status: res.status, data };
   } catch {
@@ -164,11 +164,21 @@ export async function fetchMemberOrders() {
   return request('/api/member/orders');
 }
 
-export async function createMemberOrder({ orderRef, items, fulfillment, address, notes, name, email, phone }) {
+export async function createMemberOrder({ orderRef, items, fulfillment, address, notes, name, email, phone, coupon }) {
   return request('/api/member/orders', {
     method: 'POST',
-    body: { orderRef, items, fulfillment, address, notes, name, email, phone },
+    body: { orderRef, items, fulfillment, address, notes, name, email, phone, coupon },
   });
+}
+
+/** The coupons shown to everyone that this member can still use. */
+export async function fetchCoupons() {
+  return request('/api/member/coupons');
+}
+
+/** Checks a typed coupon code. It is used up only when the order is saved. */
+export async function checkCouponCode(code) {
+  return request('/api/member/coupons', { method: 'POST', body: { code } });
 }
 
 /** The member's Lucky Draw: whether they can spin, when next, any reward waiting, last spins. */

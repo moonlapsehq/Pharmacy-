@@ -45,3 +45,9 @@ grant update (used_at, used_order_id) on jaimini.member_spins to jaimini_app;
 -- The draw trigger runs as the app and calls these; they only roll a number and look up its
 -- prize. The settings check calls lucky_draw_prizes_ok when the owner saves the prizes.
 grant execute on function jaimini.lucky_draw_roll(), jaimini.lucky_draw_pick(integer, jsonb), jaimini.lucky_draw_prizes_ok(jsonb) to jaimini_app;
+
+-- Coupon uses are money too: the app may only add one (0019_coupons.sql checks it), never change
+-- or delete one. Cancelling the order gives the coupon back by itself.
+revoke insert, update, delete, truncate on jaimini.coupon_uses from jaimini_app;
+grant insert (coupon_id, member_id, order_id) on jaimini.coupon_uses to jaimini_app;
+grant execute on function jaimini.phone_key(text), jaimini.customer_orders(uuid, text, uuid), jaimini.coupon_problem(uuid, uuid, text, uuid) to jaimini_app;

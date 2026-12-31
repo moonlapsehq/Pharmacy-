@@ -4,6 +4,7 @@ import { env } from '@/lib/env';
 import { bearerOk } from '@/lib/bearer';
 import { productImageUrl } from '@/features/products/photos';
 import { bannerSlides } from '@/features/banner/queries';
+import { websiteCoupons } from '@/features/coupons/queries';
 import { getDiscountRules } from '@/features/discounts/queries';
 import { wheelPrizes } from '@/features/lucky-draw/prizes';
 import { luckyDrawEnabled, luckyDrawPrizes } from '@/features/lucky-draw/queries';
@@ -69,6 +70,8 @@ export async function GET(req: Request) {
     luckyDraw: await luckyDrawEnabled(),
     // The wheel drawn into the pages (no chances). The spin page reloads it from the spin API.
     luckyDrawPrizes: wheelPrizes(await luckyDrawPrizes()),
+    // Only coupons set to "show on website": a private code never leaves the dashboard.
+    coupons: await websiteCoupons(),
     categories: cats.map((x) => ({
       slug: x.slug,
       name: x.name,

@@ -19,12 +19,12 @@ const API_URL = (() => {
 })();
 import { DEFAULT_PRIZES, prizeLine, wheelSvg } from './src/lucky-wheel.js';
 import { loadCatalog, BANNER_SLOTS } from './catalog.mjs';
-import { money, whatsAppUrl, isItemDiscountEligible, memberRate, pctLabel } from './src/order.js';
+import { money, couponLabel, whatsAppUrl, isItemDiscountEligible, memberRate, pctLabel } from './src/order.js';
 import { productCard, productMedia, hasPrice, productDetail, productUrl } from './src/card.js';
 import { renderPost, postText, readingMinutes } from './src/blog-render.js';
 import { richTextPlain } from './src/rich-text.js';
 
-const { CATEGORIES, PRODUCTS, POSTS, BANNER = {}, MEMBER_PCT, LUCKY_DRAW = false, LUCKY_PRIZES = DEFAULT_PRIZES, source: CATALOG_SOURCE } = await loadCatalog();
+const { CATEGORIES, PRODUCTS, POSTS, BANNER = {}, MEMBER_PCT, LUCKY_DRAW = false, LUCKY_PRIZES = DEFAULT_PRIZES, COUPONS = [], source: CATALOG_SOURCE } = await loadCatalog();
 // "Win up to Rs. 100 off or Free Delivery on your next order." from the owner's prizes.
 const LD_WIN = prizeLine(LUCKY_PRIZES) ? `Win ${prizeLine(LUCKY_PRIZES)} on your next order.` : 'Try your luck every day.';
 // The standard member discount: set in the dashboard, else the sample rate in data.js.
@@ -557,6 +557,51 @@ const photoSlide = (b) => (n, N) => {
 
 const SLIDES = BANNER_SLOTS.map((slot, i) => (BANNER[slot] ? photoSlide(BANNER[slot]) : DESIGN_SLIDES[i])).filter(Boolean);
 
+// Coupons shown to everyone: a welcome banner for the newest first-order coupon, a ticket for up to
+// three others. app.js hides one that has ended, hasn't started, or this member can't use.
+const couponDay = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kathmandu', day: 'numeric', month: 'short', year: 'numeric' });
+const couponTerms = (c) =>
+  [
+    ...(c.minOrder ? [`Orders of ${money(c.minOrder)} or more`] : []),
+    ...(c.maxDiscount ? [`Up to ${money(c.maxDiscount)} off`] : []),
+    ...(c.endsAt ? [`Until ${couponDay.format(new Date(c.endsAt))}`] : []),
+    'Once per customer',
+    'Not for prescription medicines',
+  ].join(' · ');
+const couponAttrs = (c) =>
+  `data-coupon="${esc(c.code)}"${c.startsAt ? ` data-starts="${esc(c.startsAt)}"` : ''}${c.endsAt ? ` data-ends="${esc(c.endsAt)}"` : ''}${c.startsAt && new Date(c.startsAt) > new Date() ? ' hidden' : ''}`;
+const couponCopy = (c) =>
+  `<button type="button" class="cpn-code" data-copy-coupon="${esc(c.code)}" aria-label="Copy coupon code ${esc(c.code)}"><span class="cpn-code-text">${esc(c.code)}</span><span class="cpn-code-do" data-copy-label>Copy</span></button>`;
+const WELCOME = COUPONS.find((c) => c.firstOrderOnly);
+const OPEN_COUPONS = COUPONS.filter((c) => !c.firstOrderOnly).slice(0, 3);
+const couponsHtml = !WELCOME && !OPEN_COUPONS.length ? '' : `<section class="shelf cpn-shelf" data-coupons aria-label="Coupons">
+      <div class="wrap cpn-stack">
+        ${WELCOME ? `<div class="cpn-welcome" ${couponAttrs(WELCOME)}>
+          <div class="cpn-welcome-text">
+            <h2>${esc(couponLabel(WELCOME))} your first order</h2>
+            <p class="cpn-lead">${esc(WELCOME.name)}. Create a free account and enter this code at checkout.</p>
+            <p class="cpn-terms">${esc(couponTerms(WELCOME))}</p>
+          </div>
+          <div class="cpn-welcome-side">
+            ${couponCopy(WELCOME)}
+            <a class="btn btn-primary" href="/register/?next=/shop/" data-guest-only>Sign up free</a>
+          </div>
+        </div>` : ''}
+        ${OPEN_COUPONS.length ? `<ul class="cpn-list">
+          ${OPEN_COUPONS.map((c) => `<li class="cpn-ticket" ${couponAttrs(c)}>
+            <div class="cpn-ticket-text">
+              <strong>${esc(couponLabel(c))}</strong>
+              <span>${esc(c.name)}</span>
+              <span class="cpn-terms">${esc(couponTerms(c))}</span>
+            </div>
+            ${couponCopy(c)}
+          </li>`).join('')}
+        </ul>` : ''}
+      </div>
+    </section>
+
+    `;
+
 const homeHtml = layout({
   title: `${SITE.titleCaseName} (${SITE.nepaliName}) | Pharmacy in Pokhara`,
   description: `Medicines, surgical supplies, orthopedic supports, baby care and medical devices at ${SITE.titleCaseName}, Birauta, Pokhara-17. Order online, confirm on WhatsApp.`,
@@ -603,7 +648,7 @@ ${SLIDES.map((slide, i) => slide(i + 1, SLIDES.length)).join('')}
       </dl>
     </section>
 
-    ${LUCKY_DRAW ? `<section class="shelf" id="lucky-draw" aria-labelledby="home-ld-title">
+    ${couponsHtml}${LUCKY_DRAW ? `<section class="shelf" id="lucky-draw" aria-labelledby="home-ld-title">
       <div class="wrap">
         <a class="ld-band" href="/lucky-draw/">
           <span class="ld-band-wheel" aria-hidden="true">${wheelSvg(LUCKY_PRIZES)}</span>

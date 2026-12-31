@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, desc, eq, gt, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, or, sql } from 'drizzle-orm';
 import { db, t } from '@/db';
 import { env } from '@/lib/env';
 
@@ -14,7 +14,16 @@ export async function publishStatus() {
   const [{ n }] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(a)
-    .where(and(gt(a.at, since), inArray(a.tableName, ['products', 'categories', 'subcategories', 'product_images', 'blog_posts', 'banner_slides'])));
+    .where(
+      and(
+        gt(a.at, since),
+        or(
+          inArray(a.tableName, ['products', 'categories', 'subcategories', 'product_images', 'blog_posts', 'banner_slides']),
+          // A private coupon is never on the website, so changing one leaves nothing to publish.
+          and(eq(a.tableName, 'coupons'), or(sql`${a.before} ->> 'is_public' = 'true'`, sql`${a.after} ->> 'is_public' = 'true'`))
+        )
+      )
+    );
   return { connected: !!env.WEBSITE_DEPLOY_HOOK_URL, lastAt: last?.at ?? null, pending: n };
 }
 

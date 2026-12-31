@@ -9,6 +9,7 @@ import {
   buildWhatsAppMessage,
   whatsAppUrl,
   rewardPreview,
+  couponPreview,
 } from './order.js';
 import { DISCOUNT_CONFIG } from '../data.js';
 
@@ -286,4 +287,41 @@ test('Lucky Draw: the cart preview follows the server rule', () => {
   assert.equal(rewardPreview(w('free_delivery', 0), t(300), 'delivery').prize, 'free_delivery');
   assert.equal(rewardPreview({ ...w('rs50', 50), state: 'used' }, t(500)), null);
   assert.equal(rewardPreview(null, t(500)), null);
+});
+
+// The same cases as app/src/features/coupons/coupons.test.ts: the preview must match the server.
+const couponCart = (items) => calculateTotals(items, { isMember: true, discountConfig: DISCOUNT_CONFIG });
+const goods = (price, o = {}) => ({ sku: 'C-1', name: 'Cream', pack: '1 jar', price, qty: 1, discountEligible: true, memberDiscountPct: 5, rxRequired: false, ...o });
+
+test('coupon preview: after the member discount, within its limits, not on Rx or no-discount items', () => {
+  const pct = { code: 'TEN', kind: 'percent', value: 10, maxDiscount: null, minOrder: null };
+  const off = { code: 'HUNDRED', kind: 'amount', value: 100, maxDiscount: null, minOrder: null };
+  const cart = couponCart([goods(1400)]);
+  assert.equal(cart.total, 1330);
+  assert.equal(couponPreview(pct, cart).discount, 133);
+  assert.equal(couponPreview({ ...pct, maxDiscount: 50 }, cart).discount, 50);
+  assert.equal(couponPreview(off, cart).discount, 100);
+  const mixed = couponCart([goods(60, { memberDiscountPct: 0 }), goods(500, { sku: 'R', rxRequired: true, memberDiscountPct: 0 }), goods(300, { sku: 'N', discountEligible: false })]);
+  assert.equal(couponPreview(off, mixed).discount, 60);
+  assert.equal(couponPreview(pct, couponCart([goods(500, { rxRequired: true })])).ok, false);
+  assert.match(couponPreview({ ...off, minOrder: 1500 }, cart).error, /Rs\. 1,500 or more\. Add Rs\. 170 more/);
+  const later = couponPreview(off, couponCart([goods(40, { memberDiscountPct: 0 }), goods(null, { sku: 'U' })]));
+  assert.deepEqual([later.discount, later.rest], [40, true]);
+});
+
+test('coupon in the WhatsApp message lowers the total; without one nothing changes', () => {
+  const totals = couponCart([goods(1400)]);
+  const base = { orderRef: 'JP-20270101-AAAA', customer: { name: 'A' }, totals, isMember: true };
+  const plain = buildWhatsAppMessage(base);
+  assert.doesNotMatch(plain, /Coupon/);
+  assert.match(plain, /Final Order Total: Rs\. 1,330/);
+  const msg = buildWhatsAppMessage({ ...base, coupon: { code: 'TEN', label: '10% off', discount: 133, note: '' } });
+  assert.match(msg, /Coupon TEN \(10% off\): -Rs\. 133\nFinal Order Total: Rs\. 1,197/);
+  assert.doesNotMatch(buildWhatsAppMessage({ ...base, isMember: false, coupon: { code: 'TEN', label: '10% off', discount: 133 } }), /Coupon/);
+});
+
+test('an order reference changes with the coupon, and is unchanged without one', () => {
+  const items = [goods(100)];
+  assert.equal(cartFingerprint(items, true, 'delivery', undefined), cartFingerprint(items, true, 'delivery'));
+  assert.notEqual(cartFingerprint(items, true, 'delivery', 'TEN'), cartFingerprint(items, true, 'delivery'));
 });

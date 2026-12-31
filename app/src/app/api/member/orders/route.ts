@@ -1,12 +1,14 @@
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db, t } from '@/db';
+import { COUPON_PROBLEM, couponForOrder, normalizeCode } from '@/features/coupons/coupons';
 import { getDiscountRules } from '@/features/discounts/queries';
 import { rewardForOrder } from '@/features/lucky-draw/prizes';
 import { assertAllowedOrigin, jsonWithCors, preflight } from '@/features/members/cors';
-import { ORDER_REF_RE, computeServerOrderLines, generateOrderRef, mergeRequestedItems, serializeMemberOrder } from '@/features/members/orders';
+import { ORDER_REF_RE, computeServerOrderLines, couponCover, generateOrderRef, mergeRequestedItems, serializeMemberOrder } from '@/features/members/orders';
 import { checkRateLimit } from '@/features/members/rate-limit';
 import { clearSessionCookie, getAuthenticatedMember } from '@/features/members/session';
+import { pgError } from '@/lib/action';
 
 export const dynamic = 'force-dynamic';
 export const OPTIONS = (req: Request) => preflight(req);
@@ -15,6 +17,10 @@ const o = t.memberOrdersInJaimini;
 const oi = t.memberOrderItemsInJaimini;
 const p = t.productsInJaimini;
 const c = t.categoriesInJaimini;
+const cp = t.couponsInJaimini;
+
+/** The coupon can't be used on this order: undoes the whole order, so nothing is saved at a wrong total. */
+class CouponRefused extends Error {}
 
 const CreateOrderInput = z.object({
   orderRef: z.string().trim().regex(ORDER_REF_RE).optional(),
@@ -34,6 +40,7 @@ const CreateOrderInput = z.object({
   name: z.string().trim().min(1).max(120).optional(),
   email: z.string().trim().toLowerCase().pipe(z.email().max(254)).optional(),
   phone: z.string().trim().min(7).max(20).optional(),
+  coupon: z.string().max(60).transform(normalizeCode).optional(),
 });
 
 export async function GET(req: Request) {
@@ -169,10 +176,30 @@ export async function POST(req: Request) {
       ? 'Store Pickup at Jaimini Pharmacy, Urban Health Centre Chowk, Birauta, Pokhara-17'
       : (input.address ?? member.address ?? '').trim() || null;
 
-  const created = await db.transaction(async (tx) => {
+  const save = db.transaction(async (tx) => {
+    // The coupon's rules are read here, locked, never taken from the browser. The customer is locked
+    // first, in the same order as the database's own check (0019_coupons.sql).
+    let coupon: typeof cp.$inferSelect | null = null;
+    let couponDiscount = 0;
+    let couponRest = false;
+    if (input.coupon) {
+      await tx.execute(sql`select 1 from jaimini.members where id = ${member.id} for no key update`);
+      [coupon = null] = await tx.select().from(cp).where(eq(cp.code, input.coupon)).for('no key update');
+      if (!coupon) throw new CouponRefused(COUPON_PROBLEM.off);
+      const [{ problem }] = await tx.execute<{ problem: string | null }>(
+        sql`select jaimini.coupon_problem(${coupon.id}, ${member.id}, ${customerPhone}, null) as problem`
+      );
+      if (problem) throw new CouponRefused(COUPON_PROBLEM[problem] ?? COUPON_PROBLEM.off);
+      const applied = couponForOrder(coupon, { total: computed.data.total, ...couponCover(computed.data.lines, dbProducts) });
+      if (!applied.ok) throw new CouponRefused(applied.error);
+      couponDiscount = applied.discount;
+      couponRest = applied.rest;
+    }
+
     // The member's waiting Lucky Draw reward, locked so two orders at once can't both use it
     // (the second waits, then finds it used). Its value comes from the database, never the browser.
-    const [waiting] = await tx.execute<{ id: string; prize: string; amount: string }>(sql`
+    // Not together with a coupon: the reward then waits for another order.
+    const [waiting] = coupon ? [] : await tx.execute<{ id: string; prize: string; amount: string }>(sql`
       select id, prize, amount from jaimini.member_spins
       where member_id = ${member.id} and prize <> 'try_again' and used_at is null and expires_at > now()
       order by spun_at desc limit 1
@@ -199,12 +226,18 @@ export async function POST(req: Request) {
         notes: input.notes?.trim() || null,
         subtotal: String(computed.data.subtotal),
         discountAmount: String(computed.data.discountAmount),
-        total: String(Math.round((computed.data.total - rewardDiscount) * 100) / 100),
+        total: String(Math.round((computed.data.total - couponDiscount - rewardDiscount) * 100) / 100),
         hasUnpricedItems: computed.data.hasUnpricedItems,
         hasRxItems: computed.data.hasRxItems,
         ...(reward.apply ? { rewardPrize: reward.prize, rewardAmount: String(reward.amount), rewardDiscount: String(rewardDiscount) } : {}),
+        ...(coupon
+          ? { couponCode: coupon.code, couponKind: coupon.kind, couponValue: coupon.value, couponMaxDiscount: coupon.maxDiscount, couponDiscount: String(couponDiscount), couponRest }
+          : {}),
       })
       .returning();
+
+    // The database checks every rule again on this insert.
+    if (coupon) await tx.execute(sql`insert into jaimini.coupon_uses (coupon_id, member_id, order_id) values (${coupon.id}, ${member.id}, ${order.id})`);
 
     // Only these two columns: the app's database role may not change anything else in a spin,
     // and the database refuses a used, expired or someone else's reward.
@@ -234,6 +267,17 @@ export async function POST(req: Request) {
 
     return { order, items: insertedItems };
   });
+
+  let created: Awaited<typeof save>;
+  try {
+    created = await save;
+  } catch (e) {
+    const { code } = pgError(e);
+    const error = e instanceof CouponRefused ? e.message : code === 'CP001' ? 'This coupon can no longer be used.' : null;
+    if (!error) throw e;
+    // 409 as for out of stock, so the website stops; couponProblem tells it to take the coupon off.
+    return jsonWithCors(req, { error, couponProblem: true }, { status: 409, setCookie });
+  }
 
   return jsonWithCors(req, { order: serializeMemberOrder(created.order, created.items), reused: false }, { status: 201, setCookie });
 }

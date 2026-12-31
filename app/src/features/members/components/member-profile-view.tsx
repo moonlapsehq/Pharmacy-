@@ -425,6 +425,15 @@ export function MemberProfileView({
                           <dd className="num font-medium">-{formatRs(order.discountAmount)}</dd>
                         </div>
                       )}
+                      {order.coupon && (
+                        <div className="flex justify-between gap-6 text-in">
+                          <dt>
+                            Coupon {order.coupon.code} ({order.coupon.label})
+                          </dt>
+                          <dd className="num font-medium">-{formatRs(order.coupon.discount)}</dd>
+                        </div>
+                      )}
+                      {order.coupon?.note && <p className="text-xs font-medium text-due sm:max-w-72">{order.coupon.note}</p>}
                       {order.reward && (
                         <div className="flex justify-between gap-6 text-in">
                           <dt>Lucky Draw ({order.reward.label})</dt>

@@ -131,12 +131,12 @@ export function calculateTotals(items, { isMember = false, discountConfig = DISC
   };
 }
 
-export function cartFingerprint(items, isMember, fulfillment = 'delivery') {
+export function cartFingerprint(items, isMember, fulfillment = 'delivery', coupon = '') {
   const parts = (items || [])
     .map((i) => `${cartKey(i)}:${Math.max(1, Math.floor(Number(i.qty) || 1))}`)
     .sort()
     .join('|');
-  return `${parts}#m=${isMember ? 1 : 0}#f=${fulfillment}`;
+  return `${parts}#m=${isMember ? 1 : 0}#f=${fulfillment}${coupon ? `#c=${coupon}` : ''}`;
 }
 
 export function stableOrderRef(fingerprint, existingSession = null, now = new Date()) {
@@ -181,6 +181,35 @@ export function rewardPreview(reward, totals, fulfillment = 'whatsapp') {
   return { prize: reward.prize, label: reward.label, amount, discount };
 }
 
+/** "10% off" or "Rs. 100 off". */
+export const couponLabel = (c) => (c.kind === 'percent' ? `${c.value}% off` : `${money(c.value)} off`);
+
+/**
+ * What an entered coupon would take off this cart. Only a preview: the server checks the coupon
+ * and works out the discount itself (app/src/features/coupons/coupons.ts, same rule).
+ */
+export function couponPreview(c, totals) {
+  if (c.minOrder && totals.total < c.minOrder) {
+    return { ok: false, error: `This coupon needs an order of ${money(c.minOrder)} or more. Add ${money(Math.ceil(c.minOrder - totals.total))} more to use it.` };
+  }
+  const covered = totals.lines.filter((l) => !l.rxRequired && l.discountEligible !== false);
+  const base = covered.reduce((n, l) => n + (l.finalLineTotal ?? 0), 0);
+  const unpriced = covered.some((l) => !l.priced);
+  if (base <= 0 && !unpriced) {
+    return { ok: false, error: 'This coupon does not cover the items in your cart (prescription medicines and products without a discount are not included).' };
+  }
+  const limit = c.kind === 'percent' ? (c.maxDiscount ?? Infinity) : c.value;
+  const full = c.kind === 'percent' ? Math.min(Math.round((base * c.value) / 100), limit) : c.value;
+  const discount = Math.round(Math.min(full, base) * 100) / 100;
+  return { ok: true, code: c.code, label: couponLabel(c), discount, rest: unpriced && discount < limit };
+}
+
+/** WhatsApp lines for a coupon. `note`: what still comes off once prices are confirmed. */
+function couponLines(c) {
+  if (!c) return [];
+  return [`Coupon ${c.code} (${c.label}): -${money(c.discount)}`, ...(c.note ? [`(${c.note})`] : [])];
+}
+
 /** WhatsApp lines for a reward the server applied to the order. */
 function rewardLines(reward) {
   if (!reward) return [];
@@ -198,10 +227,13 @@ export function buildWhatsAppMessage({
   isMember = false,
   rxSummary = null,
   reward = null,
+  coupon = null,
 }) {
   // Only a reward the server saved on a member's order counts.
   const won = isMember && reward ? reward : null;
-  const finalTotal = totals.total - (won?.discount || 0);
+  const used = isMember && coupon ? coupon : null;
+  const finalTotal = totals.total - (won?.discount || 0) - (used?.discount || 0);
+  const offLines = [...couponLines(used), ...rewardLines(won)];
   const itemLines = totals.lines.map((l, idx) => {
     const tags = [];
     if (l.rxRequired) tags.push('Rx Required');
@@ -256,7 +288,7 @@ export function buildWhatsAppMessage({
         ? 'Total: Price to be confirmed on WhatsApp (member discount applies on eligible items)'
         : 'Total: Price to be confirmed on WhatsApp'
     );
-    lines.push(...rewardLines(won));
+    lines.push(...offLines);
   } else if (totals.hasUnpricedItems && totals.hasPricedItems) {
     if (isMember) {
       lines.push(`Priced Items Subtotal: ${money(totals.subtotal)}`);
@@ -269,7 +301,7 @@ export function buildWhatsAppMessage({
       } else if (totals.hasExcludedItems) {
         lines.push('Member Discount: Rs. 0 (selected items are excluded under pharmacy compliance rules)');
       }
-      lines.push(...rewardLines(won));
+      lines.push(...offLines);
       lines.push(`Priced Items Total: ${money(finalTotal)} (+ price of unpriced item(s) to be confirmed on WhatsApp)`);
     } else {
       lines.push(`Priced Items Total: ${money(totals.total)} (+ price of unpriced item(s) to be confirmed on WhatsApp)`);
@@ -285,7 +317,7 @@ export function buildWhatsAppMessage({
     } else if (totals.hasExcludedItems) {
       lines.push('Member Discount: Rs. 0 (selected items are excluded under pharmacy compliance rules)');
     }
-    lines.push(...rewardLines(won));
+    lines.push(...offLines);
     lines.push(`Final Order Total: ${money(finalTotal)}`);
   } else {
     lines.push(`Total: ${money(totals.total)}`);

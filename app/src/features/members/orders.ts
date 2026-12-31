@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { couponLabel, couponRestNote, type CouponKind } from '@/features/coupons/coupons';
 import { prizeLabel } from '@/features/lucky-draw/prizes';
 import { memberDiscountPct, type DiscountRules } from '@/features/discounts/rules';
 
@@ -181,6 +182,13 @@ export function computeServerOrderLines(
   };
 }
 
+/** What a coupon covers on this order: priced lines after the member discount, never prescription or no-discount products. */
+export function couponCover(lines: ComputedOrderLine[], dbProducts: OrderProductRow[]) {
+  const coveredSkus = new Set(dbProducts.filter((p) => !p.rxRequired && p.discountEligible).map((p) => p.sku));
+  const covered = lines.filter((l) => coveredSkus.has(l.sku));
+  return { covered: covered.reduce((n, l) => n + (l.lineTotal ?? 0), 0), coveredUnpriced: covered.some((l) => l.lineTotal === null) };
+}
+
 export function canTransitionOrderStatus(from: string, to: 'approved' | 'completed' | 'cancelled'): boolean {
   if (from === 'pending') return to === 'approved' || to === 'cancelled';
   if (from === 'approved') return to === 'completed' || to === 'cancelled';
@@ -221,6 +229,8 @@ export type SerializedMemberOrder = {
   hasRxItems: boolean;
   /** A Lucky Draw reward used on this order; discount is what came off the total. */
   reward: { prize: string; label: string; amount: number; discount: number } | null;
+  /** A coupon used on this order. note: what still comes off once WhatsApp prices are known. */
+  coupon: { code: string; label: string; discount: number; note: string } | null;
   staffNote: string;
   reviewedAt: string | null;
   createdAt: string;
@@ -247,6 +257,12 @@ export function serializeMemberOrder(
     rewardPrize?: string | null;
     rewardAmount?: string | number;
     rewardDiscount?: string | number;
+    couponCode?: string | null;
+    couponKind?: CouponKind | null;
+    couponValue?: number | null;
+    couponMaxDiscount?: number | null;
+    couponDiscount?: string | number;
+    couponRest?: boolean;
     staffNote: string | null;
     reviewedAt: Date | null;
     createdAt: Date;
@@ -306,6 +322,15 @@ export function serializeMemberOrder(
     reward: order.rewardPrize
       ? { prize: order.rewardPrize, label: prizeLabel(order.rewardPrize, order.rewardAmount), amount: Number(order.rewardAmount ?? 0), discount: Number(order.rewardDiscount ?? 0) }
       : null,
+    coupon:
+      order.couponCode && order.couponKind && order.couponValue
+        ? {
+            code: order.couponCode,
+            label: couponLabel({ kind: order.couponKind, value: order.couponValue }),
+            discount: Number(order.couponDiscount ?? 0),
+            note: couponRestNote({ kind: order.couponKind, value: order.couponValue, maxDiscount: order.couponMaxDiscount ?? null, discount: Number(order.couponDiscount ?? 0), rest: order.couponRest ?? false }),
+          }
+        : null,
     staffNote: order.staffNote ?? '',
     reviewedAt: order.reviewedAt ? order.reviewedAt.toISOString() : null,
     createdAt: order.createdAt.toISOString(),

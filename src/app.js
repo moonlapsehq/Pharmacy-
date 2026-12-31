@@ -17,6 +17,8 @@ import {
   cartKey,
   nameWithSize,
   rewardPreview,
+  couponLabel,
+  couponPreview,
 } from './order.js';
 import { bindLuckyDraw } from './lucky-draw.js';
 import { prizeLine } from './lucky-wheel.js';
@@ -39,12 +41,17 @@ import {
   fetchMemberPrescriptions,
   sendMemberPrescription,
   fetchLuckyDraw,
+  fetchCoupons,
+  checkCouponCode,
 } from './member.js';
 
 const STORAGE = {
   cart: 'jp_cart_v1',
   orders: 'jp_orders_v1',
   orderRefSession: 'jp_active_order_ref_v1',
+  coupon: 'jp_coupon_v1',
+  couponTyped: 'jp_coupon_typed_v1',
+  couponsGone: 'jp_coupons_gone_v1',
 };
 
 const esc = (s) =>
@@ -93,12 +100,150 @@ function ensureLuckyReward() {
       }
     });
 }
-const cartReward = (totals, fulfillment = 'whatsapp') => (isMember() ? rewardPreview(luckyReward, totals, fulfillment) : null);
+// Not together with a coupon: the reward then waits for another order.
+const cartReward = (totals, fulfillment = 'whatsapp') => (isMember() && !cartCoupon(totals) ? rewardPreview(luckyReward, totals, fulfillment) : null);
 const rewardRow = (r) =>
   r
     ? `<div class="summary-line ld-line"><span>${ic('i-gift')}Lucky Draw (${esc(r.label)})</span><strong class="num">${r.prize === 'free_delivery' ? 'No delivery charge' : `-${money(r.discount)}`}</strong></div>`
     : '';
-const afterReward = (totals, r) => totals.total - (r?.discount || 0);
+const afterReward = (totals, r) => totals.total - (r?.discount || 0) - (cartCoupon(totals)?.discount || 0);
+
+// --- Coupons: the code the member applied (its rules come from the server; the server checks it
+// again and works out the discount when the order is saved). ---
+let coupon = readJson(sessionStorage, STORAGE.coupon, null);
+let couponError = '';
+let couponBusy = false;
+let couponTyped = readJson(sessionStorage, STORAGE.couponTyped, '');
+let openCoupons = null; // shown coupons this member can use; null = not asked yet
+let couponsAsked = false;
+
+function setCoupon(next, error = '') {
+  coupon = next;
+  couponError = error;
+  if (next) couponTyped = '';
+  writeJson(sessionStorage, STORAGE.coupon, next);
+  writeJson(sessionStorage, STORAGE.couponTyped, couponTyped);
+  syncGlobalUI();
+}
+/** The applied coupon's discount on this cart, or null (none, signed out, or the cart no longer qualifies). */
+function cartCoupon(totals) {
+  if (!coupon || !isMember()) return null;
+  const p = couponPreview(coupon, totals);
+  return p.ok ? p : null;
+}
+const couponRow = (totals) => {
+  const c = cartCoupon(totals);
+  return c
+    ? `<div class="summary-line ld-line"><span>Coupon ${esc(c.code)} (${esc(c.label)})</span><strong class="num">-${money(c.discount)}</strong></div>${
+        c.rest ? '<p class="cpn-note">It also comes off items priced on WhatsApp.</p>' : ''
+      }`
+    : '';
+};
+
+/** "Have a coupon code?" in the cart and at checkout. */
+function couponBox(totals) {
+  if (!isMember()) {
+    const next = encodeURIComponent(window.location.pathname);
+    return `<p class="cpn-signin">Have a coupon code? <a href="/login/?next=${next}">Sign in</a> to use it.</p>`;
+  }
+  const alert = (text) => (text ? `<p class="alert alert-err cpn-alert" role="alert">${esc(text)}</p>` : '');
+  if (coupon) {
+    const p = couponPreview(coupon, totals);
+    return `<div class="cpn-applied${p.ok ? '' : ' is-paused'}">
+        <span class="cpn-applied-text"><strong>${esc(coupon.code)}</strong><span>${esc(couponLabel(coupon))}${p.ok ? '' : ', not applied yet'}</span></span>
+        <button type="button" class="btn btn-line btn-sm" data-coupon-remove aria-label="Remove coupon ${esc(coupon.code)}">Remove</button>
+      </div>
+      ${alert(couponError || (p.ok ? '' : p.error))}
+      ${p.ok && luckyReward ? '<p class="cpn-note">Your Lucky Draw prize is kept for another order. It can be used until its 24 hours end.</p>' : ''}`;
+  }
+  return `<form class="cpn-form" data-coupon-form novalidate>
+      <label for="coupon-code">Have a coupon code?</label>
+      <div class="cpn-form-row">
+        <input id="coupon-code" name="code" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Enter code"${couponBusy ? ' disabled' : ''}>
+        <button type="submit" class="btn btn-line${couponBusy ? ' is-loading' : ''}"${couponBusy ? ' disabled aria-busy="true"' : ''}>Apply</button>
+      </div>
+      ${alert(couponError)}
+    </form>
+    ${
+      openCoupons?.length
+        ? `<ul class="cpn-picks" aria-label="Coupons you can use">${openCoupons
+            .map((c) => `<li><button type="button" data-coupon-pick="${esc(c.code)}"${couponBusy ? ' disabled' : ''}><strong>${esc(c.code)}</strong><span>${esc(couponLabel(c))}${c.minOrder ? ` from ${money(c.minOrder)}` : ''}</span></button></li>`)
+            .join('')}</ul>`
+        : ''
+    }`;
+}
+/** Draws the box only when something in it changed, so typing in it is never lost. */
+function drawCouponBox(totals) {
+  document.querySelectorAll('[data-coupon-box]').forEach((box) => {
+    const html = couponBox(totals);
+    if (box.couponHtml === html) return;
+    box.couponHtml = html;
+    box.innerHTML = html;
+    const input = box.querySelector('#coupon-code');
+    if (input) input.value = couponTyped;
+  });
+}
+
+async function applyCoupon(raw) {
+  const code = String(raw || '').replace(/\s+/g, '').toUpperCase();
+  if (couponBusy) return;
+  if (!code) return setCoupon(null, 'Enter a coupon code.');
+  couponTyped = code;
+  couponError = '';
+  couponBusy = true;
+  syncGlobalUI();
+  const res = await checkCouponCode(code);
+  couponBusy = false;
+  if (!res.ok || !res.data?.coupon) return setCoupon(null, res.error || 'Could not check the code. Please try again.');
+  const totals = calculateTotals(getCart(), { isMember: true, discountConfig: DISCOUNT_CONFIG });
+  const p = couponPreview(res.data.coupon, totals);
+  if (!p.ok) return setCoupon(null, p.error);
+  setCoupon(res.data.coupon);
+  announce(`Coupon ${p.code} applied: ${p.label}.`);
+}
+
+/** Asks once which shown coupons this member can use: for the cart, and to hide home banners they can't use. */
+function ensureCoupons() {
+  if (couponsAsked || !(getCart().length || document.querySelector('[data-coupons]'))) return;
+  couponsAsked = true;
+  whenSessionReady()
+    .then((member) => (member ? fetchCoupons() : null))
+    .then((res) => {
+      if (!res?.ok) return;
+      openCoupons = res.data?.coupons || [];
+      syncGlobalUI();
+    });
+}
+function drawCouponBanners() {
+  const shelf = document.querySelector('[data-coupons]');
+  if (!shelf) return;
+  const now = Date.now();
+  const cards = [...shelf.querySelectorAll('[data-coupon]')];
+  // Remembered, so a banner a member has already used doesn't flash on the next visit.
+  if (isMember() && openCoupons) writeJson(localStorage, STORAGE.couponsGone, cards.map((c) => c.dataset.coupon).filter((code) => !openCoupons.some((o) => o.code === code)));
+  const gone = isMember() ? readJson(localStorage, STORAGE.couponsGone, []) : [];
+  for (const card of cards) {
+    const { coupon: code, starts, ends } = card.dataset;
+    const early = starts && Date.parse(starts) > now;
+    // A coupon that starts later isn't in the member's list yet: only its dates count.
+    card.hidden = Boolean(early || (ends && Date.parse(ends) <= now) || gone.includes(code));
+  }
+  shelf.hidden = cards.every((c) => c.hidden);
+  shelf.querySelectorAll('[data-guest-only]').forEach((el) => (el.hidden = isMember()));
+}
+async function copyCoupon(btn) {
+  couponTyped = btn.dataset.copyCoupon;
+  writeJson(sessionStorage, STORAGE.couponTyped, couponTyped); // already filled in at checkout
+  const label = btn.querySelector('[data-copy-label]');
+  try {
+    await navigator.clipboard.writeText(couponTyped);
+    label.textContent = 'Copied';
+  } catch {
+    label.textContent = 'Saved'; // no clipboard: the code still waits at checkout
+  }
+  announce(`Coupon code ${couponTyped} ${label.textContent.toLowerCase()}. It is filled in for you at checkout.`);
+  setTimeout(() => (label.textContent = 'Copy'), 2500);
+}
 
 /** Only allows relative paths on this site (e.g. "/checkout/", "/cart/"). */
 function safeNextUrl(fallback = '/account/') {
@@ -406,7 +551,7 @@ function renderDrawer() {
 
   const reward = cartReward(totals);
   const footerTotals = totals.hasUnpricedItems && !totals.hasPricedItems
-    ? `${rewardRow(reward)}<div class="summary-total"><span>Total</span><span>Price on WhatsApp</span></div>
+    ? `${couponRow(totals)}${rewardRow(reward)}<div class="summary-total"><span>Total</span><span>Price on WhatsApp</span></div>
     <p style="margin:0;font-size:12px;color:var(--muted);">Unpriced item(s) will be priced by Jaimini Pharmacy on WhatsApp.</p>`
     : `<div class="summary-line"><span>${totals.hasUnpricedItems ? 'Subtotal (priced)' : 'Subtotal'}</span><strong class="num">${money(totals.subtotal)}</strong></div>
     ${
@@ -414,6 +559,7 @@ function renderDrawer() {
         ? `<div class="summary-line" style="color:var(--wa);"><span>Member Discount${totals.discountRate ? ` (${pctLabel(totals.discountRate)})` : ''}</span><strong class="num">-${money(totals.discountAmount)}</strong></div>`
         : ''
     }
+    ${couponRow(totals)}
     ${rewardRow(reward)}
     <div class="summary-total"><span>Total</span><span class="num">${totals.hasUnpricedItems ? `${money(afterReward(totals, reward))} + TBC` : money(afterReward(totals, reward))}</span></div>
     <p style="margin:0;font-size:12px;color:var(--muted);">${
@@ -422,7 +568,7 @@ function renderDrawer() {
         : 'Initial status: <strong>Pending Confirmation</strong> until verified by Jaimini Pharmacy.'
     }</p>`;
 
-  foot.innerHTML = `${footerTotals}
+  foot.innerHTML = `${footerTotals}${couponError && !coupon ? `<p class="alert alert-err cpn-alert" role="alert">${esc(couponError)}</p>` : ''}
     <div style="display:grid;gap:8px;">
       <button type="button" class="btn btn-wa btn-full btn-sm" data-wa-checkout>${ic('i-wa')}<span>WhatsApp Checkout</span></button>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
@@ -434,6 +580,8 @@ function renderDrawer() {
 
 function syncGlobalUI() {
   ensureLuckyReward();
+  ensureCoupons();
+  drawCouponBanners();
   const items = getCart();
   const count = items.reduce((n, i) => n + i.qty, 0);
   const member = getMember();
@@ -751,7 +899,7 @@ function renderCartPage() {
         <h2 style="margin:0 0 12px;font-size:20px;">Order Summary</h2>
         ${
           totals.hasUnpricedItems && !totals.hasPricedItems
-            ? `${rewardRow(cartReward(totals))}<div class="summary-total"><span>Total Payable</span><span>Price on WhatsApp</span></div>`
+            ? `${couponRow(totals)}${rewardRow(cartReward(totals))}<div class="summary-total"><span>Total Payable</span><span>Price on WhatsApp</span></div>`
             : `<div class="summary-line"><span>${totals.hasUnpricedItems ? 'Subtotal (priced items)' : `Subtotal (${items.reduce((n, i) => n + i.qty, 0)} items)`}</span><span class="num">${money(totals.subtotal)}</span></div>
         <div class="summary-line"><span>Eligible for Member Discount</span><span class="num">${money(totals.eligibleSubtotal)}</span></div>
         ${
@@ -759,6 +907,7 @@ function renderCartPage() {
             ? `<div class="summary-line" style="color:var(--wa);"><span>Member Discount${totals.discountRate ? ` (${pctLabel(totals.discountRate)})` : ''}</span><strong class="num">-${money(totals.discountAmount)}</strong></div>`
             : `<div class="summary-line" style="color:var(--muted);"><span>Member Discount</span><span>${memberActive ? 'Rs. 0 (excluded items)' : 'Guest (0%)'}</span></div>`
         }
+        ${couponRow(totals)}
         ${rewardRow(cartReward(totals))}
         <div class="summary-total"><span>Total Payable</span><span class="num">${totals.hasUnpricedItems ? `${money(afterReward(totals, cartReward(totals)))} + TBC` : money(afterReward(totals, cartReward(totals)))}</span></div>`
         }
@@ -767,6 +916,7 @@ function renderCartPage() {
             ? 'Unpriced item(s) will be priced by Jaimini Pharmacy on WhatsApp.'
             : 'Initial status: <strong>Pending Confirmation</strong> until verified by Jaimini Pharmacy.'
         }</p>
+        <div class="cpn-box" data-coupon-box></div>
         <div style="display:grid;gap:8px;">
           <button type="button" class="btn btn-wa btn-full" data-wa-checkout>${ic('i-wa')}<span>WhatsApp Checkout</span></button>
           <a class="btn btn-line btn-full btn-sm" href="/checkout/">Review order &amp; delivery details</a>
@@ -774,6 +924,7 @@ function renderCartPage() {
       </div>
     </div>
   `;
+  drawCouponBox(totals);
 }
 
 // --- Checkout Page & Direct WhatsApp Checkout ---
@@ -847,11 +998,21 @@ const formatOrderTotal = (o) =>
 
 /**
  * The server refused the order because something in it is out of stock (this page may be older than
- * that): says so above the button. Any other failure still goes to WhatsApp, as before.
+ * that) or its coupon can't be used: says so and stops. An order with a coupon also stops when it
+ * couldn't be saved, because the coupon counts only on a saved order. Any other failure still goes
+ * to WhatsApp, as before.
  */
-function stoppedByStock(res, btn) {
+function stoppedOrder(res, btn, sentCoupon) {
   btn?.parentElement?.querySelector('[data-stock-err]')?.remove();
-  if (res.ok || res.status !== 409) return false;
+  if (res.ok) return false;
+  if (res.data?.couponProblem) {
+    setCoupon(null, `${res.error} It was taken off: check the new total, then send again.`);
+    document.querySelector('[data-coupon-box]')?.scrollIntoView({ block: 'nearest' });
+    return true;
+  }
+  if (sentCoupon && res.status !== 409) {
+    res = { ...res, error: `${res.error} Your order was not sent, because the coupon needs a saved order. Try again, or remove the coupon.` };
+  } else if (res.status !== 409) return false;
   btn?.insertAdjacentHTML('beforebegin', `<p class="alert alert-err" role="alert" style="margin:0;" data-stock-err>${esc(res.error)}</p>`);
   return true;
 }
@@ -866,7 +1027,8 @@ async function triggerDirectWhatsAppCheckout(btn) {
     const member = getMember();
     const memberActive = Boolean(member);
     const totals = calculateTotals(items, { isMember: memberActive, discountConfig: DISCOUNT_CONFIG });
-    const fp = cartFingerprint(items, memberActive, 'quick');
+    const sentCoupon = cartCoupon(totals)?.code;
+    const fp = cartFingerprint(items, memberActive, 'quick', sentCoupon);
     const existingSession = readJson(sessionStorage, STORAGE.orderRefSession, null);
     const refObj = stableOrderRef(fp, existingSession);
     writeJson(sessionStorage, STORAGE.orderRefSession, refObj);
@@ -877,6 +1039,7 @@ async function triggerDirectWhatsAppCheckout(btn) {
 
     let finalOrderRef = refObj.orderRef;
     let savedReward = null;
+    let savedCoupon = null;
     // Save to DB strictly for signed-in members so Admin can verify and approve inside /members/[id].
     if (memberActive) {
       setBtnLoading(btn, true);
@@ -889,11 +1052,13 @@ async function triggerDirectWhatsAppCheckout(btn) {
           name: member.name,
           email: member.email,
           phone: member.phone,
+          coupon: sentCoupon,
         });
-        if (stoppedByStock(res, btn)) return;
+        if (stoppedOrder(res, btn, sentCoupon)) return;
         if (res.ok && res.data?.order?.orderRef) {
           finalOrderRef = res.data.order.orderRef;
           savedReward = res.data.order.reward ?? null;
+          savedCoupon = res.data.order.coupon ?? null;
           if (savedReward) luckyReward = null;
           writeJson(sessionStorage, STORAGE.orderRefSession, { ...refObj, orderRef: finalOrderRef });
         }
@@ -910,6 +1075,7 @@ async function triggerDirectWhatsAppCheckout(btn) {
       isMember: memberActive,
       rxSummary: null,
       reward: savedReward,
+      coupon: savedCoupon,
     });
     openWhatsApp(whatsAppUrl(message));
   };
@@ -981,6 +1147,7 @@ function renderCheckoutPage() {
               <span class="badge badge-rx">Pending Confirmation</span>
             </div>
             <div id="co-totals"></div>
+            <div class="cpn-box" data-coupon-box></div>
             <div class="wa-card">
               <div class="wa-card-head">
                 <strong style="font-size:13px;">WhatsApp Order (+${SITE.whatsapp})</strong>
@@ -1064,6 +1231,7 @@ function renderCheckoutPage() {
               <span class="badge badge-rx">Pending Confirmation</span>
             </div>
             <div id="co-totals"></div>
+            <div class="cpn-box" data-coupon-box></div>
 
             <div class="wa-card">
               <div class="wa-card-head">
@@ -1162,7 +1330,9 @@ function getCheckoutPayload() {
         notes: form?.querySelector('#co-notes')?.value || '',
       }
     : null;
-  const fp = cartFingerprint(items, memberActive, fulfillment);
+  const applied = cartCoupon(totals);
+  const sentCoupon = applied?.code;
+  const fp = cartFingerprint(items, memberActive, fulfillment, sentCoupon);
   const existingSession = readJson(sessionStorage, STORAGE.orderRefSession, null);
   const refObj = stableOrderRef(fp, existingSession);
   writeJson(sessionStorage, STORAGE.orderRefSession, refObj);
@@ -1177,9 +1347,10 @@ function getCheckoutPayload() {
     totals,
     isMember: memberActive,
     rxSummary,
+    coupon: applied,
   });
 
-  return { items, member, memberActive, totals, customer, orderRef: refObj.orderRef, message, rxSummary };
+  return { items, member, memberActive, totals, customer, orderRef: refObj.orderRef, message, rxSummary, sentCoupon };
 }
 
 function refreshCheckoutSummary() {
@@ -1214,13 +1385,14 @@ function refreshCheckoutSummary() {
   totalsBox.innerHTML = `
     ${
       totals.hasUnpricedItems && !totals.hasPricedItems
-        ? `${rewardRow(reward)}<div class="summary-total"><span>${memberActive ? 'Final Total' : 'Total'}</span><span>Price on WhatsApp</span></div>`
+        ? `${couponRow(totals)}${rewardRow(reward)}<div class="summary-total"><span>${memberActive ? 'Final Total' : 'Total'}</span><span>Price on WhatsApp</span></div>`
         : `<div class="summary-line"><span>${totals.hasUnpricedItems ? 'Subtotal (priced)' : 'Subtotal'}</span><span class="num">${money(totals.subtotal)}</span></div>
     ${
       memberActive && totals.discountAmount > 0
         ? `<div class="summary-line" style="color:var(--wa);"><span>Member Discount${totals.discountRate ? ` (${pctLabel(totals.discountRate)})` : ''}</span><strong class="num">-${money(totals.discountAmount)}</strong></div>`
         : ''
     }
+    ${couponRow(totals)}
     ${rewardRow(reward)}
     <div class="summary-total"><span>${memberActive ? 'Final Total' : 'Total'}</span><span class="num">${totals.hasUnpricedItems ? `${money(afterReward(totals, reward))} + TBC` : money(afterReward(totals, reward))}</span></div>`
     }
@@ -1236,6 +1408,7 @@ function refreshCheckoutSummary() {
     }
   `;
   preview.textContent = message;
+  drawCouponBox(totals);
 }
 
 async function handleCheckoutSubmit() {
@@ -1244,7 +1417,7 @@ async function handleCheckoutSubmit() {
   const submitBtn = document.getElementById('co-submit-wa');
   if (errBox) errBox.hidden = true;
 
-  const { items, member, memberActive, totals, customer, orderRef, rxSummary } = getCheckoutPayload();
+  const { items, member, memberActive, totals, customer, orderRef, rxSummary, sentCoupon } = getCheckoutPayload();
   if (memberActive && errBox) {
     if (!customer.name.trim()) {
       errBox.textContent = 'Please enter your Full Name.';
@@ -1262,6 +1435,7 @@ async function handleCheckoutSubmit() {
 
   let finalOrderRef = orderRef;
   let savedReward = null;
+  let savedCoupon = null;
   if (memberActive) {
     setBtnLoading(submitBtn, true);
     try {
@@ -1274,13 +1448,15 @@ async function handleCheckoutSubmit() {
         name: customer.name,
         email: customer.email || undefined,
         phone: customer.mobile,
+        coupon: sentCoupon,
       });
-      if (stoppedByStock(res, submitBtn)) return;
+      if (stoppedOrder(res, submitBtn, sentCoupon)) return;
       if (res.ok && res.data?.order?.orderRef) {
         finalOrderRef = res.data.order.orderRef;
         savedReward = res.data.order.reward ?? null;
+        savedCoupon = res.data.order.coupon ?? null;
         if (savedReward) luckyReward = null;
-        const fp = cartFingerprint(items, true, customer.fulfillment);
+        const fp = cartFingerprint(items, true, customer.fulfillment, sentCoupon);
         writeJson(sessionStorage, STORAGE.orderRefSession, { orderRef: finalOrderRef, fingerprint: fp, reused: true });
       }
     } finally {
@@ -1296,6 +1472,7 @@ async function handleCheckoutSubmit() {
     isMember: memberActive,
     rxSummary,
     reward: savedReward,
+    coupon: savedCoupon,
   });
 
   const url = whatsAppUrl(finalMessage);
@@ -1731,6 +1908,7 @@ function renderAuthPages() {
             <div style="margin-top:12px;display:grid;gap:4px;font-size:14px;text-align:right;">
               ${order.hasPricedItems ? `<div>Subtotal: <strong class="num">${money(order.subtotal)}</strong></div>` : ''}
               ${order.discountAmount > 0 ? `<div style="color:var(--wa);">Member Discount: <strong class="num">-${money(order.discountAmount)}</strong></div>` : ''}
+              ${order.coupon ? `<div style="color:var(--wa);">Coupon ${esc(order.coupon.code)} (${esc(order.coupon.label)}): <strong class="num">-${money(order.coupon.discount)}</strong></div>` : ''}
               ${order.reward ? `<div style="color:var(--wa);">Lucky Draw (${esc(order.reward.label)}): <strong class="num">${order.reward.prize === 'free_delivery' ? 'No delivery charge' : `-${money(order.reward.discount)}`}</strong></div>` : ''}
               <div style="font-size:16px;font-weight:700;color:var(--blue);">Total: <span class="num">${formatOrderTotal(order)}</span></div>
             </div>
@@ -2136,6 +2314,22 @@ function initGlobalEvents() {
       return;
     }
 
+    const copyCouponBtn = e.target.closest('[data-copy-coupon]');
+    if (copyCouponBtn) {
+      copyCoupon(copyCouponBtn);
+      return;
+    }
+    const couponPick = e.target.closest('[data-coupon-pick]');
+    if (couponPick) {
+      applyCoupon(couponPick.dataset.couponPick);
+      return;
+    }
+    if (e.target.closest('[data-coupon-remove]')) {
+      setCoupon(null);
+      announce('Coupon removed.');
+      return;
+    }
+
     const waCheckoutBtn = e.target.closest('[data-wa-checkout]');
     if (waCheckoutBtn) {
       triggerDirectWhatsAppCheckout(waCheckoutBtn);
@@ -2145,6 +2339,15 @@ function initGlobalEvents() {
     if (e.target.closest('[data-open-nav]')) {
       navDrawer?.showModal();
     }
+  });
+
+  document.addEventListener('submit', (e) => {
+    if (!e.target.matches('[data-coupon-form]')) return;
+    e.preventDefault();
+    applyCoupon(e.target.elements.code.value);
+  });
+  document.addEventListener('input', (e) => {
+    if (e.target.id === 'coupon-code') couponTyped = e.target.value;
   });
 
   document.querySelectorAll('dialog').forEach((dlg) => {

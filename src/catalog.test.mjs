@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readBanner, BANNER_LINK, pct, readImages, readPosts, slugify } from '../catalog.mjs';
+import { readBanner, BANNER_LINK, pct, readCoupons, readImages, readPosts, slugify } from '../catalog.mjs';
 
 const post = (o = {}) => ({ slug: 'winter-care', title: 'Winter care', body: { type: 'doc', content: [] }, publishedAt: '2026-12-01T03:15:00Z', ...o });
 
@@ -75,4 +75,12 @@ test('sizes from the feed: names trimmed and unique, bad prices dropped, at most
   ]);
   assert.deepEqual(readSizes(undefined), []);
   assert.equal(readSizes(Array.from({ length: 30 }, (_, i) => ({ label: `S${i}` }))).length, 20);
+});
+
+test('coupons from the feed: only complete ones with a safe code; private rules never invented', () => {
+  const c = { code: 'WELCOME10', name: 'Welcome', kind: 'percent', value: 10, maxDiscount: null, minOrder: 500, firstOrderOnly: true, startsAt: null, endsAt: '2027-01-31T12:00:00Z' };
+  const out = readCoupons([c, { ...c, code: '<b>' }, { ...c, value: 101 }, { ...c, kind: 'free' }, { ...c, name: '' }, null]);
+  assert.equal(out.length, 1);
+  assert.deepEqual([out[0].minOrder, out[0].firstOrderOnly, out[0].endsAt], [500, true, '2027-01-31T12:00:00.000Z']);
+  assert.deepEqual(readCoupons(undefined), []);
 });

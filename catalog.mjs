@@ -82,7 +82,27 @@ async function fromDashboard(url, token) {
   // A category added in the dashboard has no artwork: show its first product photo instead.
   for (const c of CATEGORIES) if (!c.image) c.img = PRODUCTS.find((p) => p.category === c.slug && p.img)?.img ?? null;
   if (!PRODUCTS.length) throw new Error('catalog: no published products; not replacing the live site with an empty shop');
-  return { source: `dashboard (${data.generatedAt})`, CATEGORIES, PRODUCTS, POSTS: readPosts(data.posts), BANNER: readBanner(data.banner), MEMBER_PCT: pct(data.memberDiscount?.standardPct), LUCKY_DRAW: data.luckyDraw === true, LUCKY_PRIZES: readPrizes(data.luckyDrawPrizes) ?? DEFAULT_PRIZES };
+  return { source: `dashboard (${data.generatedAt})`, CATEGORIES, PRODUCTS, POSTS: readPosts(data.posts), BANNER: readBanner(data.banner), MEMBER_PCT: pct(data.memberDiscount?.standardPct), LUCKY_DRAW: data.luckyDraw === true, LUCKY_PRIZES: readPrizes(data.luckyDrawPrizes) ?? DEFAULT_PRIZES, COUPONS: readCoupons(data.coupons) };
+}
+
+const count = (v) => (Number.isInteger(v) && v > 0 ? v : null);
+/** Coupons shown to everyone (the feed never sends private ones). A coupon with a bad code or discount is skipped. */
+export function readCoupons(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .map((c) => ({
+      code: String(c?.code ?? ''),
+      name: text(c?.name),
+      kind: c?.kind,
+      value: count(c?.value),
+      maxDiscount: count(c?.maxDiscount),
+      minOrder: count(c?.minOrder),
+      firstOrderOnly: c?.firstOrderOnly === true,
+      startsAt: isoDate(c?.startsAt),
+      endsAt: isoDate(c?.endsAt),
+    }))
+    .filter((c) => /^[A-Z0-9]{3,20}$/.test(c.code) && c.name && c.value && (c.kind === 'amount' || (c.kind === 'percent' && c.value <= 100)))
+    .slice(0, 10);
 }
 
 export const slugify = (s) => String(s ?? '').normalize('NFKD').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80).replace(/-+$/, '');

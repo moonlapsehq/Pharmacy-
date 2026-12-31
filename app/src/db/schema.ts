@@ -441,6 +441,12 @@ export const memberOrdersInJaimini = jaimini.table("member_orders", {
 	rewardPrize: text("reward_prize"),
 	rewardAmount: numeric("reward_amount", { precision: 10, scale: 2 }).default('0').notNull(),
 	rewardDiscount: numeric("reward_discount", { precision: 10, scale: 2 }).default('0').notNull(),
+	couponCode: text("coupon_code"),
+	couponKind: text("coupon_kind").$type<"percent" | "amount">(),
+	couponValue: integer("coupon_value"),
+	couponMaxDiscount: integer("coupon_max_discount"),
+	couponDiscount: numeric("coupon_discount", { precision: 10, scale: 2 }).default('0').notNull(),
+	couponRest: boolean("coupon_rest").default(false).notNull(),
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
 }, (table) => [
@@ -567,6 +573,54 @@ export const memberPrescriptionFilesInJaimini = jaimini.table("member_prescripti
 
 // Lucky Draw (0016). The database draws the prize and guards every change; the app may only
 // insert member_id and set used_at/used_order_id (grants.sql).
+export const couponsInJaimini = jaimini.table("coupons", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	name: text().notNull(),
+	code: text().notNull(),
+	kind: text().$type<"percent" | "amount">().notNull(),
+	value: integer().notNull(),
+	maxDiscount: integer("max_discount"),
+	minOrder: integer("min_order"),
+	isPublic: boolean("is_public").default(false).notNull(),
+	firstOrderOnly: boolean("first_order_only").default(false).notNull(),
+	active: boolean().default(true).notNull(),
+	startsAt: timestamp("starts_at", { withTimezone: true, mode: 'date' }),
+	endsAt: timestamp("ends_at", { withTimezone: true, mode: 'date' }),
+	maxUses: integer("max_uses"),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+}, (table) => [
+	unique("coupons_code_key").on(table.code),
+	pgPolicy("jaimini_app_access", { as: "permissive", for: "all", to: ["jaimini_app"], using: sql`true`, withCheck: sql`true` }),
+]);
+/** The app only inserts coupon_id, member_id and order_id; the database checks the use (0019_coupons.sql). */
+export const couponUsesInJaimini = jaimini.table("coupon_uses", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	couponId: uuid("coupon_id").notNull(),
+	memberId: uuid("member_id").notNull(),
+	orderId: uuid("order_id").notNull(),
+	usedAt: timestamp("used_at", { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
+	releasedAt: timestamp("released_at", { withTimezone: true, mode: 'date' }),
+}, (table) => [
+	index("coupon_uses_member_idx").using("btree", table.memberId.asc().nullsLast().op("uuid_ops")),
+	foreignKey({
+			columns: [table.couponId],
+			foreignColumns: [couponsInJaimini.id],
+			name: "coupon_uses_coupon_id_fkey"
+		}).onDelete("restrict"),
+	foreignKey({
+			columns: [table.memberId],
+			foreignColumns: [membersInJaimini.id],
+			name: "coupon_uses_member_id_fkey"
+		}).onDelete("cascade"),
+	foreignKey({
+			columns: [table.orderId],
+			foreignColumns: [memberOrdersInJaimini.id],
+			name: "coupon_uses_order_id_fkey"
+		}).onDelete("cascade"),
+	unique("coupon_uses_order_id_key").on(table.orderId),
+	pgPolicy("jaimini_app_access", { as: "permissive", for: "all", to: ["jaimini_app"], using: sql`true`, withCheck: sql`true` }),
+]);
 export const memberSpinsInJaimini = jaimini.table("member_spins", {
 	id: uuid().defaultRandom().primaryKey().notNull(),
 	memberId: uuid("member_id").notNull(),

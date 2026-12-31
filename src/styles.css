@@ -1149,3 +1149,50 @@ dialog.modal.ld-result { width: min(420px, calc(100vw - 24px)); text-align: cent
 .ld-line { color: var(--wa); }
 .ld-line .ic { width: 16px; height: 16px; margin-right: 6px; vertical-align: -3px; }
 .ld-actions [hidden] { display: none; }
+
+/* ---------- Coupons ---------- */
+.cpn-shelf { padding-block: clamp(28px, 4vw, 48px); }
+.cpn-shelf[hidden], .cpn-shelf [hidden] { display: none; }
+.cpn-stack { display: grid; gap: 16px; }
+.cpn-welcome { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: clamp(18px, 4vw, 48px); padding: clamp(20px, 3vw, 32px); border-radius: var(--r-panel); background: var(--blue-soft); }
+.cpn-welcome h2 { font-size: clamp(24px, 3.2vw, 34px); }
+.cpn-lead { margin-top: 8px; font-size: 16px; }
+.cpn-terms { color: var(--muted); font-size: 13px; }
+.cpn-welcome .cpn-terms { margin-top: 8px; color: #475269; }
+.cpn-welcome-side { display: grid; gap: 10px; min-width: 240px; }
+.cpn-welcome-side .btn { width: 100%; }
+/* The code sits on a paper ticket: dashed edge, tap to copy. */
+.cpn-code { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 48px; max-width: 100%; padding: 8px 8px 8px 16px; border: 1.5px dashed var(--blue); border-radius: var(--r-ctl); background: var(--paper); color: var(--blue-d); text-align: left; }
+.cpn-code-text { min-width: 0; overflow-wrap: anywhere; font: 700 16px/1.2 var(--mono); letter-spacing: 0.04em; }
+.cpn-code-do { flex: none; min-width: 68px; padding: 7px 10px; border-radius: 8px; background: var(--blue); color: #fff; font-size: 13px; font-weight: 700; text-align: center; }
+.cpn-code:hover .cpn-code-do { background: var(--blue-d); }
+.cpn-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.cpn-ticket { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 18px; background: var(--paper); }
+.cpn-ticket-text { display: grid; flex: 1 1 180px; gap: 2px; min-width: 0; overflow-wrap: anywhere; font-size: 14.5px; }
+.cpn-ticket-text strong { font-size: 19px; letter-spacing: -0.01em; }
+
+.cpn-box { display: grid; gap: 10px; }
+.summary-box > .cpn-box { margin-bottom: 14px; }
+#co-totals + .cpn-box { margin-bottom: 0; }
+.cpn-signin { font-size: 14px; color: var(--muted); }
+.cpn-signin a { color: var(--blue); font-weight: 700; }
+.cpn-form { display: grid; gap: 6px; }
+.cpn-form label { font-size: 13.5px; font-weight: 600; }
+.cpn-form-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.cpn-form-row input { width: 100%; min-height: 48px; padding: 8px 14px; border: 1px solid #D5DCE7; border-radius: var(--r-ctl); background: var(--paper); text-transform: uppercase; }
+.cpn-form-row input::placeholder { text-transform: none; }
+.cpn-alert { padding: 9px 12px; font-size: 13.5px; }
+.cpn-note { font-size: 13px; color: var(--muted); }
+.cpn-picks { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.cpn-picks button { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-height: 44px; padding: 6px 14px; border: 1.5px dashed #9DB9E3; border-radius: var(--r-ctl); background: var(--paper); font-size: 13.5px; text-align: left; }
+.cpn-picks button:hover { border-color: var(--blue); }
+.cpn-picks strong { color: var(--blue-d); font-family: var(--mono); overflow-wrap: anywhere; }
+.cpn-applied { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 8px 8px 14px; border: 1.5px dashed var(--wa); border-radius: var(--r-ctl); background: var(--wa-soft); }
+.cpn-applied.is-paused { border-color: var(--amber); background: var(--amber-soft); }
+.cpn-applied-text { display: grid; min-width: 0; font-size: 13.5px; }
+.cpn-applied-text strong { overflow-wrap: anywhere; font: 700 15px/1.3 var(--mono); }
+@media (max-width: 700px) {
+  .cpn-welcome { grid-template-columns: minmax(0, 1fr); }
+  .cpn-welcome-side { min-width: 0; }
+  .cpn-ticket .cpn-code { width: 100%; }
+}
