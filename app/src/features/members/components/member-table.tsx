@@ -61,7 +61,7 @@ export function MemberTable({ rows, canManage, filtered }: { rows: MemberView[];
               <TableHead>Mobile</TableHead>
               <TableHead>Orders</TableHead>
               <TableHead>Status &amp; Session</TableHead>
-              <TableHead>Joined</TableHead>
+              <TableHead className="md:max-xl:hidden">Joined</TableHead>
               <TableHead className="w-28 text-right">
                 <span className="sr-only">Actions</span>
               </TableHead>
@@ -72,11 +72,11 @@ export function MemberTable({ rows, canManage, filtered }: { rows: MemberView[];
               const wa = waUrl(m.phoneNormalized);
               return (
                 <TableRow key={m.id}>
-                  <TableCell>
-                    <Link href={`/members/${m.id}`} className="font-semibold text-foreground hover:text-brand-text hover:underline">
+                  <TableCell fill>
+                    <Link href={`/members/${m.id}`} title={m.name} className="block truncate font-semibold text-foreground hover:text-brand-text hover:underline">
                       {m.name}
                     </Link>
-                    <p className="text-xs text-muted-foreground">{m.email}</p>
+                    <p className="truncate text-xs text-muted-foreground" title={m.email}>{m.email}</p>
                   </TableCell>
                   <TableCell className="whitespace-nowrap">
                     <div className="flex items-center gap-1.5">
@@ -109,11 +109,11 @@ export function MemberTable({ rows, canManage, filtered }: { rows: MemberView[];
                       {m.sessionExpiresAt ? `Expires ${formatDateTime(m.sessionExpiresAt)}` : m.lastSeenAt ? `Last active ${formatDateTime(m.lastSeenAt)}` : 'Not active recently'}
                     </p>
                   </TableCell>
-                  <TableCell className="num whitespace-nowrap text-sm text-ink-2">{formatDateTime(m.createdAt)}</TableCell>
+                  <TableCell className="num whitespace-nowrap text-sm text-ink-2 md:max-xl:hidden">{formatDateTime(m.createdAt)}</TableCell>
                   <TableCell className="text-right whitespace-nowrap">
                     <div className="inline-flex items-center gap-1">
                       <Button variant="outline" size="sm" nativeButton={false} render={<Link href={`/members/${m.id}`} aria-label={`Open profile for ${m.name}`} />}>
-                        <Eye /> <span className="max-sm:sr-only">Profile</span>
+                        <Eye /> <span className="max-xl:sr-only">Profile</span>
                       </Button>
                       {canManage && (
                         <DropdownMenu>

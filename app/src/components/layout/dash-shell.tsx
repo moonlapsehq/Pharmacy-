@@ -37,7 +37,7 @@ export function DashShell({ nav, name, role, today, children }: { nav: NavItem[]
     <div className="flex min-h-screen bg-background text-foreground">
       <aside
         className={cn(
-          'fixed inset-y-0 left-0 z-50 flex h-screen w-64 flex-col border-r border-border bg-background transition-transform duration-300 md:translate-x-0',
+          'fixed inset-y-0 left-0 z-50 flex h-screen w-64 flex-col border-r border-border bg-background transition-transform duration-300 lg:translate-x-0',
           open ? 'translate-x-0 shadow-overlay' : '-translate-x-full'
         )}
       >
@@ -49,7 +49,7 @@ export function DashShell({ nav, name, role, today, children }: { nav: NavItem[]
             <p className="truncate text-[15px] leading-tight font-semibold">Jaimini Pharmacy</p>
             <p className="text-[13px] text-muted-foreground">{role}</p>
           </div>
-          <button type="button" aria-label="Close menu" onClick={() => setOpen(false)} className="-mr-1 rounded-lg p-2 text-muted-foreground hover:bg-foreground/5 hover:text-foreground md:hidden">
+          <button type="button" aria-label="Close menu" onClick={() => setOpen(false)} className="-mr-1 rounded-lg p-2 text-muted-foreground hover:bg-foreground/5 hover:text-foreground lg:hidden">
             <X size={18} />
           </button>
         </div>
@@ -94,16 +94,16 @@ export function DashShell({ nav, name, role, today, children }: { nav: NavItem[]
         </p>
       </aside>
 
-      {open && <button type="button" aria-label="Close menu" onClick={() => setOpen(false)} className="fixed inset-0 z-40 cursor-default bg-black/50 md:hidden" />}
+      {open && <button type="button" aria-label="Close menu" onClick={() => setOpen(false)} className="fixed inset-0 z-40 cursor-default bg-black/50 lg:hidden" />}
 
-      <div className="min-w-0 flex-1 md:pl-64">
+      <div className="min-w-0 flex-1 lg:pl-64">
         <header className="sticky top-0 z-30 w-full border-b border-border bg-background/85 backdrop-blur supports-[backdrop-filter]:bg-background/70">
-          <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+          <div className="mx-auto flex h-14 max-w-[100rem] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
             <div className="flex min-w-0 items-center gap-2">
-              <button type="button" aria-label="Open menu" onClick={() => setOpen(true)} className="-ml-2 rounded-lg p-2.5 text-ink-2 hover:bg-foreground/5 hover:text-foreground md:hidden">
+              <button type="button" aria-label="Open menu" onClick={() => setOpen(true)} className="-ml-2 rounded-lg p-2.5 text-ink-2 hover:bg-foreground/5 hover:text-foreground lg:hidden">
                 <Menu size={20} />
               </button>
-              <p className="truncate text-[15px] font-semibold md:hidden">Jaimini Pharmacy</p>
+              <p className="truncate text-[15px] font-semibold lg:hidden">Jaimini Pharmacy</p>
               <p className="ticket hidden items-center gap-2 rounded-md border border-border bg-card px-4 py-1 text-[13px] font-medium text-ink-2 [--notch-r:5px] lg:flex">
                 <span className="size-1.5 rounded-full bg-notch" aria-hidden="true" />
                 <span className="num">{today}</span>
@@ -141,7 +141,7 @@ export function DashShell({ nav, name, role, today, children }: { nav: NavItem[]
         </header>
 
         <main className="px-4 py-6 sm:px-6 lg:px-8">
-          <div className="mx-auto max-w-7xl">{children}</div>
+          <div className="mx-auto max-w-[100rem]">{children}</div>
         </main>
       </div>
     </div>

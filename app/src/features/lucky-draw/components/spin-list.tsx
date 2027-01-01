@@ -41,9 +41,9 @@ export function SpinList({ spins, showMember = false }: { spins: StaffSpin[]; sh
             <TableRow key={s.id}>
               <TableCell className="whitespace-nowrap text-muted-foreground">{formatDateTime(s.spunAt)}</TableCell>
               {showMember && (
-                <TableCell>
+                <TableCell fill>
                   {s.member ? (
-                    <Link href={`/members/${s.member.id}`} className="font-medium hover:text-brand-text hover:underline">
+                    <Link href={`/members/${s.member.id}`} title={s.member.name} className="block truncate font-medium hover:text-brand-text hover:underline">
                       {s.member.name}
                     </Link>
                   ) : null}
@@ -52,7 +52,7 @@ export function SpinList({ spins, showMember = false }: { spins: StaffSpin[]; sh
               <TableCell className="font-medium">{s.label}</TableCell>
               <TableCell>
                 <Badge variant={STATE[s.state].variant}>{STATE[s.state].text}</Badge>
-                {s.state === 'waiting' && s.expiresAt && <span className="ml-2 text-xs text-muted-foreground">until {formatDateTime(s.expiresAt)}</span>}
+                {s.state === 'waiting' && s.expiresAt && <span className="block text-xs text-muted-foreground xl:ml-2 xl:inline">until {formatDateTime(s.expiresAt)}</span>}
               </TableCell>
               <TableCell className="whitespace-nowrap">
                 {s.orderRef ? <span className="num font-medium">#{s.orderRef}</span> : s.usedAt ? <span className="text-muted-foreground">{formatDateTime(s.usedAt)}</span> : <span className="text-muted-foreground">—</span>}

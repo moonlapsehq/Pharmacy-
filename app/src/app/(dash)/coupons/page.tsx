@@ -44,18 +44,18 @@ export default async function CouponsPage() {
             <TableBody>
               {coupons.map((c) => (
                 <TableRow key={c.id}>
-                  <TableCell>
-                    <Link href={`/coupons/${c.id}`} className="font-semibold hover:text-brand-text hover:underline">
+                  <TableCell fill>
+                    <Link href={`/coupons/${c.id}`} title={c.name} className="block truncate font-semibold hover:text-brand-text hover:underline">
                       {c.name}
                     </Link>
-                    <p className="font-mono text-xs text-muted-foreground">{c.code}</p>
+                    <p className="truncate font-mono text-xs text-muted-foreground">{c.code}</p>
                   </TableCell>
                   <TableCell className="num text-sm whitespace-nowrap">
                     {couponLabel(c)}
                     {c.minOrder && <p className="text-xs text-muted-foreground">from {formatRs(c.minOrder)}</p>}
                   </TableCell>
                   <TableCell>
-                    <span className="flex flex-wrap gap-1">
+                    <span className="flex gap-1 max-xl:flex-col max-xl:items-start">
                       <Badge variant={c.isPublic ? 'default' : 'outline'}>{c.isPublic ? 'On website' : 'Private'}</Badge>
                       {c.firstOrderOnly && <Badge variant="outline">First order</Badge>}
                     </span>

@@ -44,7 +44,7 @@ export default async function BlogPage({ searchParams }: PageProps<'/blog'>) {
             </Link>
           ))}
         </nav>
-        <form role="search" className="flex gap-2">
+        <form role="search" className="flex max-w-full gap-2 *:min-w-0">
           {query.view !== 'all' && <input type="hidden" name="view" value={query.view} />}
           <input name="q" defaultValue={query.q} placeholder="Search titles" aria-label="Search posts" className={`${fieldCls} h-9 w-56`} />
           <Button type="submit" variant="outline" size="sm">

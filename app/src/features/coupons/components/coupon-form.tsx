@@ -82,7 +82,7 @@ export function CouponForm({ id, initial = EMPTY_COUPON, uses = 0 }: { id?: stri
   );
 
   return (
-    <form onSubmit={onSubmit} className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+    <form onSubmit={onSubmit} className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
       <div className="grid gap-5">
         <Card>
           <CardHeader>
@@ -168,7 +168,7 @@ export function CouponForm({ id, initial = EMPTY_COUPON, uses = 0 }: { id?: stri
         </Card>
       </div>
 
-      <div className="grid gap-5 lg:sticky lg:top-20">
+      <div className="grid gap-5 xl:sticky xl:top-20">
         <Card>
           <CardHeader>
             <CardTitle className="text-base">On the website</CardTitle>

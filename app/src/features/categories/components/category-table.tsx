@@ -23,19 +23,19 @@ export function CategoryTable({ categories, standardPct }: { categories: Categor
           {categories.map((c) => (
             <TableRow key={c.id}>
               <TableCell className="num text-sm text-muted-foreground">{c.sort}</TableCell>
-              <TableCell>
-                <Link href={`/categories/${c.id}`} className="font-semibold hover:text-brand-text hover:underline">
+              <TableCell fill className="md:w-2/5">
+                <Link href={`/categories/${c.id}`} title={c.name} className="line-clamp-2 font-semibold hover:text-brand-text hover:underline">
                   {c.name}
                 </Link>
                 {c.nameNe && (
-                  <p lang="ne" className="text-xs text-muted-foreground">
+                  <p lang="ne" className="truncate text-xs text-muted-foreground">
                     {c.nameNe}
                   </p>
                 )}
               </TableCell>
-              <TableCell className="max-w-md text-sm text-ink-2">
+              <TableCell fill className="text-sm text-ink-2 md:w-3/5">
                 {c.subcategories.length ? (
-                  <span className="line-clamp-2">{c.subcategories.map((s) => s.name).join(', ')}</span>
+                  <span className="line-clamp-2" title={c.subcategories.map((s) => s.name).join(', ')}>{c.subcategories.map((s) => s.name).join(', ')}</span>
                 ) : (
                   <span className="text-muted-foreground">None</span>
                 )}

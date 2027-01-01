@@ -46,7 +46,7 @@ export default async function CategoryPage({ params }: PageProps<'/categories/[i
           </>
         }
       />
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
         <div className="grid gap-6">
           <CategoryForm key={`${category.name}|${category.sort}|${category.isActive}`} id={category.id} initial={category} />
           <CategoryDiscountCard key={String(category.memberDiscountPct)} categoryId={category.id} pct={category.memberDiscountPct} standardPct={rules.standardPct} />

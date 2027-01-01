@@ -14,7 +14,7 @@ export function PublishCard({ connected, lastAt, pending: changes }: PublishStat
       <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-brand-surface text-brand-text">
         <Globe size={19} />
       </span>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-44 flex-1">
         <p className="font-semibold">{changes > 0 ? `${plural(changes, 'change')} not on the website yet` : 'The website is up to date'}</p>
         <p className="text-sm text-muted-foreground">
           {lastAt ? `Last published ${formatShortDateTime(lastAt)}. ` : 'Not published from the dashboard yet. '}

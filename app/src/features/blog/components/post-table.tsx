@@ -18,7 +18,7 @@ export function PostTable({ rows, site, lastPublishAt }: { rows: Row[]; site: st
             <TableHead>Title</TableHead>
             <TableHead>Status</TableHead>
             <TableHead className="hidden md:table-cell">Author</TableHead>
-            <TableHead className="hidden lg:table-cell">Labels</TableHead>
+            <TableHead className="hidden xl:table-cell">Labels</TableHead>
             <TableHead>Date</TableHead>
             <TableHead>
               <span className="sr-only">Share</span>
@@ -31,16 +31,20 @@ export function PostTable({ rows, site, lastPublishAt }: { rows: Row[]; site: st
             const date = (state === 'live' || state === 'scheduled') && r.publishAt ? r.publishAt : r.updatedAt;
             return (
               <TableRow key={r.id}>
-                <TableCell className="max-w-[22rem] font-medium">
-                  <Link href={`/blog/${r.id}`} className="line-clamp-2 hover:underline">
+                <TableCell fill className="font-medium md:w-3/5">
+                  <Link href={`/blog/${r.id}`} title={r.title} className="line-clamp-2 hover:underline">
                     {r.title}
                   </Link>
                 </TableCell>
                 <TableCell>
                   <PostStatus state={state} />
                 </TableCell>
-                <TableCell className="hidden text-ink-2 md:table-cell">{r.author ?? 'Former staff'}</TableCell>
-                <TableCell className="hidden max-w-[16rem] truncate text-ink-2 lg:table-cell">{r.labels.join(', ')}</TableCell>
+                <TableCell className="hidden max-w-40 truncate text-ink-2 md:table-cell">{r.author ?? 'Former staff'}</TableCell>
+                <TableCell fill className="hidden text-ink-2 md:w-2/5 xl:table-cell">
+                  <span className="block truncate" title={r.labels.join(', ')}>
+                    {r.labels.join(', ')}
+                  </span>
+                </TableCell>
                 <TableCell className="num whitespace-nowrap text-ink-2">
                   <span className="sr-only">{state === 'live' ? 'Published' : state === 'scheduled' ? 'Goes live' : 'Changed'} </span>
                   {formatShortDateTime(date)}

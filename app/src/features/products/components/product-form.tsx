@@ -85,7 +85,7 @@ export function ProductForm({ id, initial, categories, rules, readOnly }: { id?:
   );
 
   return (
-    <form onSubmit={onSubmit} className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+    <form onSubmit={onSubmit} className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
       <div className="grid gap-5">
         <Card>
           <CardHeader>
@@ -163,7 +163,7 @@ export function ProductForm({ id, initial, categories, rules, readOnly }: { id?:
         </Card>
       </div>
 
-      <div className="grid gap-5 lg:sticky lg:top-20">
+      <div className="grid gap-5 xl:sticky xl:top-20">
         <Card>
           <CardHeader>
             <CardTitle className="text-base">On the website</CardTitle>

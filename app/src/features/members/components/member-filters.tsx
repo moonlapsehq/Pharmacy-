@@ -53,12 +53,12 @@ export function MemberFilters({ query }: { query: MemberListQuery }) {
         </label>
       </div>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,0.7fr)_auto]">
-        <fieldset className={`${lbl} col-span-2 md:col-span-1`}>
+        <fieldset className={`${lbl} col-span-2 xl:col-span-1`}>
           <legend className="mb-1">Joined date</legend>
-          <span className="flex items-center gap-2">
-            <input name="from" type="date" defaultValue={query.from ?? ''} aria-label="Joined from" className={sel} />
+          <span className="flex flex-wrap items-center gap-2">
+            <input name="from" type="date" defaultValue={query.from ?? ''} aria-label="Joined from" className={`${sel} min-w-36 flex-1`} />
             <span aria-hidden="true">–</span>
-            <input name="to" type="date" defaultValue={query.to ?? ''} aria-label="Joined to" className={sel} />
+            <input name="to" type="date" defaultValue={query.to ?? ''} aria-label="Joined to" className={`${sel} min-w-36 flex-1`} />
           </span>
         </fieldset>
         <label className={lbl}>

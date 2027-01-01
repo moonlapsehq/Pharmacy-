@@ -139,11 +139,11 @@ export function MemberProfileView({
           )}
         </div>
 
-        <dl className="mt-5 grid gap-3 border-t border-border pt-5 text-sm sm:grid-cols-2 lg:grid-cols-4">
+        <dl className="mt-5 grid gap-3 border-t border-border pt-5 text-sm sm:grid-cols-2 xl:grid-cols-4">
           <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background/50 px-3 py-2.5">
             <div className="min-w-0">
               <dt className="text-xs text-muted-foreground">Email</dt>
-              <dd className="truncate font-medium">{member.email}</dd>
+              <dd className="truncate font-medium" title={member.email}>{member.email}</dd>
             </div>
             <Button variant="ghost" size="sm" onClick={() => copy(member.email, 'Email')} aria-label="Copy email">
               <Copy />
@@ -167,7 +167,7 @@ export function MemberProfileView({
           </div>
           <div className="rounded-lg border border-border bg-background/50 px-3 py-2.5">
             <dt className="text-xs text-muted-foreground">Default address</dt>
-            <dd className="truncate font-medium">{member.address || 'Not saved yet'}</dd>
+            <dd className="truncate font-medium" title={member.address || undefined}>{member.address || 'Not saved yet'}</dd>
           </div>
           <div className="rounded-lg border border-border bg-background/50 px-3 py-2.5">
             <dt className="text-xs text-muted-foreground">30-day session &amp; joined</dt>
@@ -325,8 +325,8 @@ export function MemberProfileView({
                       <TableBody>
                         {order.items.map((item) => (
                           <TableRow key={item.id}>
-                            <TableCell>
-                              <p className="font-medium text-foreground">
+                            <TableCell fill>
+                              <p className="font-medium break-words text-foreground">
                                 {item.name}
                                 {item.size ? <span className="ml-1.5 rounded bg-brand-surface px-1.5 py-0.5 text-xs font-semibold text-brand-text">Size {item.size}</span> : null}
                               </p>

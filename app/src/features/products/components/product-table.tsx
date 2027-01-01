@@ -103,18 +103,20 @@ export function ProductTable({ rows, archivedView }: { rows: ProductRow[]; archi
                     </span>
                   )}
                 </TableCell>
-                <TableCell>
-                  <Link href={`/products/${r.id}`} className="font-semibold hover:text-brand-text hover:underline">
+                <TableCell fill className="md:w-3/5">
+                  <Link href={`/products/${r.id}`} title={r.name} className="line-clamp-2 font-semibold hover:text-brand-text hover:underline">
                     {r.name}
                   </Link>
-                  <p className="num text-xs text-muted-foreground">
+                  <p className="num truncate text-xs text-muted-foreground">
                     {r.sku}
                     {r.brand ? ` · ${r.brand}` : ''}
                   </p>
                 </TableCell>
-                <TableCell className="text-sm text-ink-2">
-                  {r.category}
-                  {r.subcategory && <p className="text-xs text-muted-foreground">{r.subcategory}</p>}
+                <TableCell fill className="text-sm text-ink-2 md:w-2/5">
+                  <span className="block truncate" title={r.category}>
+                    {r.category}
+                  </span>
+                  {r.subcategory && <p className="truncate text-xs text-muted-foreground" title={r.subcategory}>{r.subcategory}</p>}
                 </TableCell>
                 <TableCell className="num text-right text-sm font-medium whitespace-nowrap">
                   {formatRs(r.price) ?? <span className="font-normal text-due">No price</span>}

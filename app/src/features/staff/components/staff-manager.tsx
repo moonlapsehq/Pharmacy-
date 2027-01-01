@@ -65,11 +65,11 @@ export function StaffManager({ staff, meId }: { staff: Member[]; meId: string })
           <TableBody>
             {staff.map((m) => (
               <TableRow key={m.id}>
-                <TableCell>
-                  <p className="font-medium">
+                <TableCell fill>
+                  <p className="truncate font-medium" title={m.name}>
                     {m.name} {m.id === meId && <span className="text-xs text-muted-foreground">(you)</span>}
                   </p>
-                  <p className="text-xs text-muted-foreground">{m.email}</p>
+                  <p className="truncate text-xs text-muted-foreground" title={m.email}>{m.email}</p>
                 </TableCell>
                 <TableCell>{ROLE_LABEL[m.role as StaffRole] ?? m.role}</TableCell>
                 <TableCell>{STATUS[m.status]}</TableCell>

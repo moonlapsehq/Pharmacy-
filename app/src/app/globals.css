@@ -132,6 +132,13 @@
   font-variation-settings: "wdth" 84;
 }
 
+/* A long name must never stretch its card: items in a grid may shrink, so "truncate" works everywhere. */
+@layer base {
+  .grid > * {
+    min-width: 0;
+  }
+}
+
 /* Small text one pixel larger on screen (12→13, 14→15). */
 @media screen {
   :root {

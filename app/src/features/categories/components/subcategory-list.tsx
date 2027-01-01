@@ -51,7 +51,7 @@ export function SubcategoryList({ categoryId, categoryName, subcategories }: { c
               ) : (
                 <li key={s.id} className="flex items-center gap-2 px-3 py-2">
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">{s.name}</span>
+                    <span className="block truncate text-sm font-medium" title={s.name}>{s.name}</span>
                     <Link href={`/products?category=${categoryId}&sub=${s.id}`} className="block text-xs text-muted-foreground hover:text-brand-text hover:underline">
                       {plural(s.products, 'product')}
                     </Link>
